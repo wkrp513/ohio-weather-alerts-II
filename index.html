@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ohio Alert Monitor — Ottawa, Montgomery, Warren, Butler, Hamilton, Clermont</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #e0e0e0; }
+  #header { background: #16213e; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0f3460; }
+  #header h1 { font-size: 1.1rem; color: #e94560; }
+  #header .status { font-size: 0.8rem; color: #aaa; }
+  #header .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; vertical-align: middle; }
+  #header .status .dot.live { background: #00e676; }
+  #last-update { font-size: 0.75rem; color: #888; }
+  #alert-count { font-size: 0.85rem; color: #e94560; font-weight: bold; }
+  #map { height: calc(100vh - 52px); width: 100%; }
+  #alert-list { max-height: 200px; overflow-y: auto; padding: 10px 15px; background: #16213e; border-top: 2px solid #0f3460; }
+  #alert-list h3 { font-size: 0.85rem; color: #e94560; margin-bottom: 8px; }
+  .alert-item { background: #1a1a2e; border-left: 4px solid #555; padding: 8px 12px; margin-bottom: 6px; border-radius: 0 4px 4px 0; cursor: pointer; }
+  .alert-item:hover { background: #0f3460; }
+  .alert-item.severity-extreme { border-left-color: #ff1744; }
+  .alert-item.severity-severe { border-left-color: #ff6d00; }
+  .alert-item.severity-moderate { border-left-color: #ffd600; }
+  .alert-item.severity-minor { border-left-color: #00b0ff; }
+  .alert-item.type-watch { border-left-color: #76ff03; }
+  .alert-item .alert-type { font-size: 0.7rem; text-transform: uppercase; color: #e94560; font-weight: bold; letter-spacing: 0.5px; }
+  .alert-item .alert-desc { font-size: 0.8rem; margin-top: 2px; color: #ccc; }
+  .alert-item .alert-county { font-size: 0.7rem; color: #888; margin-top: 2px; }
+  #loading { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #1a1a2e; display: flex; align-items: center; justify-content: center; z-index: 1000; }
+  #loading .spinner { width: 40px; height: 40px; border: 4px solid #333; border-top-color: #e94560; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .leaflet-popup-content { color: #333; font-size: 0.85rem; }
+  .leaflet-popup-content strong { color: #e94560; }
+  .leaflet-popup-content .popup-county { font-size: 0.75rem; color: #666; margin-top: 4px; }
+  .leaflet-popup-content .popup-severity { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 0.7rem; font-weight: bold; color: white; margin-top: 4px; }
+  .leaflet-popup-content .popup-details { margin-top: 6px; font-size: 0.75rem; color: #555; }
+  #no-alerts { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 999; }
+  #no-alerts h2 { color: #00e676; font-size: 1.5rem; }
+  #no-alerts p { color: #888; font-size: 0.9rem; margin-top: 8px; }
+  @media (max-width: 600px) {
+    #header h1 { font-size: 0.95rem; }
+    #alert-list { max-height: 150px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div></div>
+
+<div id="no-alerts" style="display:none;">
+  <h2>No Active Alerts</h2>
+  <p>All clear for your monitored counties.</p>
+</div>
+
+<div id="header">
+  <h1>⚠ Ohio Alert Monitor</h1>
+  <div>
+    <span id="alert-count"></span>
+    <span id="last-update"></span>
+  </div>
+  <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Initializing...</span></div>
+</div>
+
+<div id="map"></div>
+
+<div id="alert-list" style="display:none;">
+  <h3>Active Alerts</h3>
+  <div id="alert-items"></div>
+</div>
+
+<script>
+const ZONES = [
+  'OHZ006', // Ottawa
+  'OHZ055', // Montgomery
+  'OHZ069', // Warren
+  'OHZ057', // Butler
+  'OHZ061', // Hamilton
+  'OHZ077'  // Clermont
+];
+
+const COUNTY_NAMES = {
+  'OHZ006': 'Ottawa',
+  'OHZ055': 'Montgomery',
+  'OHZ069': 'Warren',
+  'OHZ057': 'Butler',
+  'OHZ061': 'Hamilton',
+  'OHZ077': 'Clermont'
+};
+
+const SEVERITY_COLORS = {
+  'Extreme': '#ff1744',
+  'Severe': '#ff6d00',
+  'Moderate': '#ffd600',
+  'Minor': '#00b0ff'
+};
+
+const TYPE_COLORS = {
+  'Watch': '#76ff03',
+  'Warning': '#ff1744',
+  'Advisory': '#ffd600',
+  'Statement': '#00b0ff'
+};
+
+let map;
+let layerGroup;
+let allAlerts = [];
+
+function initMap() {
+  map = L.map('map', {
+    zoomControl: true,
+    attributionControl: true
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    maxZoom: 19
+  }).addTo(map);
+
+  layerGroup = L.layerGroup().addTo(map);
+
+  map.setView([39.5, -83.8], 8);
+}
+
+function getSeverityClass(alert) {
+  const sev = (alert.properties.severity || '').toLowerCase();
+  if (sev.includes('extreme')) return 'severity-extreme';
+  if (sev.includes('severe')) return 'severity-severe';
+  if (sev.includes('moderate')) return 'severity-moderate';
+  if (sev.includes('minor')) return 'severity-minor';
+  return '';
+}
+
+function getTypeClass(alert) {
+  const ev = (alert.properties.event || '').toLowerCase();
+  if (ev.includes('watch')) return 'type-watch';
+  return '';
+}
+
+function getSeverityColor(alert) {
+  const sev = (alert.properties.severity || '').toLowerCase();
+  if (sev.includes('extreme')) return SEVERITY_COLORS['Extreme'];
+  if (sev.includes('severe')) return SEVERITY_COLORS['Severe'];
+  if (sev.includes('moderate')) return SEVERITY_COLORS['Moderate'];
+  if (sev.includes('minor')) return SEVERITY_COLORS['Minor'];
+  return '#555';
+}
+
+function fetchAlerts() {
+  const statusDot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  
+  statusDot.className = 'dot';
+  statusText.textContent = 'Checking...';
+
+  const promises = ZONES.map(zone =>
+    fetch(`https://api.weather.gov/alerts/active.json?zone=${zone}`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => data && data.features ? data.features : [])
+  );
+
+  Promise.all(promises).then(results => {
+    allAlerts = results.flat().filter(a => a);
+    
+    if (allAlerts.length === 0) {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('no-alerts').style.display = 'block';
+      statusDot.className = 'dot live';
+      statusText.textContent = 'All Clear';
+      return;
+    }
+
+    document.getElementById('no-alerts').style.display = 'none';
+    renderAlerts(allAlerts);
+    statusDot.className = 'dot live';
+    statusText.textContent = 'Live';
+    document.getElementById('last-update').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+  }).catch(err => {
+    console.error('Fetch error:', err);
+    statusText.textContent = 'Error';
+  });
+}
+
+function renderAlerts(alerts) {
+  layerGroup.clearLayers();
+  const alertItemsDiv = document.getElementById('alert-items');
+  alertItemsDiv.innerHTML = '';
+
+  document.getElementById('alert-count').textContent = alerts.length + ' Active';
+
+  alerts.forEach((alert, idx) => {
+    const props = alert.properties;
+    const zone = (props.geocode && props.geocode.CWA) ? props.geocode.CWA : 'Unknown';
+    const county = COUNTY_NAMES[zone] || zone;
+    const severity = props.severity || 'Unknown';
+    const event = props.event || 'Alert';
+    const desc = props.description || '';
+    const severityColor = getSeverityColor(alert);
+    const sevClass = getSeverityClass(alert);
+    const typeClass = getTypeClass(alert);
+
+    // Add to map
+    if (alert.geometry) {
+      const polygon = L.geoJSON(alert.geometry, {
+        style: {
+          color: severityColor,
+          weight: 2,
+          fillColor: severityColor,
+          fillOpacity: 0.25
+        }
+      });
+
+      polygon.bindPopup(`
+        <strong>${event}</strong><br>
+        <span style="color:${severityColor}; font-weight:bold;">${severity}</span><br>
+        <div class="popup-county">County: ${county}</div>
+        <div class="popup-details">${desc.substring(0, 200)}${desc.length > 200 ? '...' : ''}</div>
+        <div style="margin-top:6px;"><a href="${props.url}" target="_blank" style="color:#e94560;">View Details →</a></div>
+      `);
+
+      layerGroup.addLayer(polygon);
+    }
+
+    // Add to list
+    const item = document.createElement('div');
+    item.className = `alert-item ${sevClass} ${typeClass}`;
+    item.innerHTML = `
+      <div class="alert-type">${event} — ${severity}</div>
+      <div class="alert-desc">${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}</div>
+      <div class="alert-county">${county}</div>
+    `;
+    item.addEventListener('click', () => {
+      if (alert.geometry) {
+        map.fitBounds(L.geoJSON(alert.geometry).getBounds());
+      }
+    });
+    alertItemsDiv.appendChild(item);
+  });
+
+  document.getElementById('alert-list').style.display = alerts.length > 0 ? 'block' : 'none';
+
+  // Fit map to show all alerts
+  if (alerts.length > 0) {
+    let allFeatures = alerts.filter(a => a.geometry).map(a => a.geometry);
+    if (allFeatures.length > 0) {
+      try {
+        const bounds = L.geoJSON({ type: 'FeatureCollection', features: allFeatures }).getBounds();
+        map.fitBounds(bounds, { padding: [30, 30] });
+      } catch(e) {}
+    }
+  }
+
+  document.getElementById('loading').style.display = 'none';
+}
+
+// Initialize
+initMap();
+fetchAlerts();
+
+// Refresh every 60 seconds
+setInterval(fetchAlerts, 60000);
+</script>
+</body>
+</html>
