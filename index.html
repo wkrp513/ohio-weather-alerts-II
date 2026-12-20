@@ -97,13 +97,6 @@ const SEVERITY_COLORS = {
   'Minor': '#00b0ff'
 };
 
-const TYPE_COLORS = {
-  'Watch': '#76ff03',
-  'Warning': '#ff1744',
-  'Advisory': '#ffd600',
-  'Statement': '#00b0ff'
-};
-
 let map;
 let layerGroup;
 let allAlerts = [];
@@ -114,29 +107,13 @@ function initMap() {
     attributionControl: true
   });
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     maxZoom: 19
   }).addTo(map);
 
   layerGroup = L.layerGroup().addTo(map);
-
   map.setView([39.5, -83.8], 8);
-}
-
-function getSeverityClass(alert) {
-  const sev = (alert.properties.severity || '').toLowerCase();
-  if (sev.includes('extreme')) return 'severity-extreme';
-  if (sev.includes('severe')) return 'severity-severe';
-  if (sev.includes('moderate')) return 'severity-moderate';
-  if (sev.includes('minor')) return 'severity-minor';
-  return '';
-}
-
-function getTypeClass(alert) {
-  const ev = (alert.properties.event || '').toLowerCase();
-  if (ev.includes('watch')) return 'type-watch';
-  return '';
 }
 
 function getSeverityColor(alert) {
@@ -148,6 +125,9 @@ function getSeverityColor(alert) {
   return '#555';
 }
 
+// Use allorigins proxy to avoid NWS User-Agent requirement
+const PROXY = 'https://api.allorigins.win/raw?url=';
+
 function fetchAlerts() {
   const statusDot = document.getElementById('status-dot');
   const statusText = document.getElementById('status-text');
@@ -156,9 +136,16 @@ function fetchAlerts() {
   statusText.textContent = 'Checking...';
 
   const promises = ZONES.map(zone =>
-    fetch(`https://api.weather.gov/alerts/active.json?zone=${zone}`)
-      .then(res => res.ok ? res.json() : null)
+    fetch(PROXY + encodeURIComponent('https://api.weather.gov/alerts/active.json?zone=' + zone))
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
       .then(data => data && data.features ? data.features : [])
+      .catch(err => {
+        console.error('Failed to fetch zone ' + zone + ':', err);
+        return [];
+      })
   );
 
   Promise.all(promises).then(results => {
@@ -180,6 +167,7 @@ function fetchAlerts() {
   }).catch(err => {
     console.error('Fetch error:', err);
     statusText.textContent = 'Error';
+    document.getElementById('loading').querySelector('.spinner').parentElement.innerHTML = '<p style="color:#e94560;">Failed to load alerts. Please try again later.</p>';
   });
 }
 
@@ -198,8 +186,21 @@ function renderAlerts(alerts) {
     const event = props.event || 'Alert';
     const desc = props.description || '';
     const severityColor = getSeverityColor(alert);
-    const sevClass = getSeverityClass(alert);
-    const typeClass = getTypeClass(alert);
+
+    const sevClass = (() => {
+      const sev = severity.toLowerCase();
+      if (sev.includes('extreme')) return 'severity-extreme';
+      if (sev.includes('severe')) return 'severity-severe';
+      if (sev.includes('moderate')) return 'severity-moderate';
+      if (sev.includes('minor')) return 'severity-minor';
+      return '';
+    })();
+
+    const typeClass = (() => {
+      const ev = event.toLowerCase();
+      if (ev.includes('watch')) return 'type-watch';
+      return '';
+    })();
 
     // Add to map
     if (alert.geometry) {
@@ -217,7 +218,7 @@ function renderAlerts(alerts) {
         <span style="color:${severityColor}; font-weight:bold;">${severity}</span><br>
         <div class="popup-county">County: ${county}</div>
         <div class="popup-details">${desc.substring(0, 200)}${desc.length > 200 ? '...' : ''}</div>
-        <div style="margin-top:6px;"><a href="${props.url}" target="_blank" style="color:#e94560;">View Details →</a></div>
+        <div style="margin-top:6px;"><a href="${props.url || '#'}" target="_blank" style="color:#e94560;">View Details →</a></div>
       `);
 
       layerGroup.addLayer(polygon);
