@@ -262,24 +262,31 @@ function getSeverityColor(alert) {
   return '#555';
 }
 
-// Use two different proxies to ensure reliability
-const PROXY1 = 'https://api.allorigins.win/raw?url=';
-const PROXY2 = 'https://corsproxy.io/?';
+// Robust proxy function with multiple fallbacks
+async function fetchWithProxy(url) {
+  const proxies = [
+    'https://api.allorigins.win/raw?url=',
+    'https://api.allorigins.com/raw?url=',
+    'https://corsproxy.io/?'
+  ];
 
-function fetchWithProxy(url) {
-  return fetch(PROXY1 + encodeURIComponent(url))
-    .then(res => {
-      if (res.ok) return res.text();
-      return fetch(PROXY2 + encodeURIComponent(url))
-        .then(res2 => {
-          if (res2.ok) return res2.text();
-          throw new Error('Proxy failed');
-        });
-    })
-    .then(text => {
-      if (!text) throw new Error('Empty response');
+  for (const proxy of proxies) {
+    try {
+      const response = await fetch(proxy + encodeURIComponent(url));
+      if (!response.ok) continue;
+      const text = await response.text();
+      if (!text || text.trim().startsWith('<')) {
+        // If it starts with '<', it's HTML (error page), not JSON. Try next proxy.
+        console.warn(`Proxy ${proxy} returned HTML for ${url}. Trying next...`);
+        continue;
+      }
       return JSON.parse(text);
-    });
+    } catch (err) {
+      console.warn(`Proxy ${proxy} failed for ${url}:`, err.message);
+      continue;
+    }
+  }
+  throw new Error(`All proxies failed for ${url}`);
 }
 
 function fetchAlerts() {
@@ -290,10 +297,10 @@ function fetchAlerts() {
   statusText.textContent = 'Checking...';
 
   const promises = ZONES.map(zone =>
-    fetchWithProxy('https://api.weather.gov/alerts/active.json?zone=' + zone)
+    fetchWithProxy(`https://api.weather.gov/alerts/active.json?zone=${zone}`)
       .then(data => data && data.features ? data.features : [])
       .catch(err => {
-        console.error('Failed to fetch zone ' + zone + ':', err);
+        console.error(`Failed to fetch zone ${zone}:`, err);
         return [];
       })
   );
