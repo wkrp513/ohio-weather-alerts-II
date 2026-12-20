@@ -9,14 +9,31 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #e0e0e0; }
-  #header { background: #16213e; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0f3460; }
+  #header { background: #16213e; padding: 12px 20px; display: flex; flex-direction: column; border-bottom: 2px solid #0f3460; }
+  #header-top { display: flex; align-items: center; justify-content: space-between; }
   #header h1 { font-size: 1.1rem; color: #e94560; }
   #header .status { font-size: 0.8rem; color: #aaa; }
   #header .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; vertical-align: middle; }
   #header .status .dot.live { background: #00e676; }
   #last-update { font-size: 0.75rem; color: #888; }
   #alert-count { font-size: 0.85rem; color: #e94560; font-weight: bold; }
-  #map { height: calc(100vh - 52px); width: 100%; }
+  
+  /* Current Conditions Panel */
+  #current-conditions {
+    background: #0f3460;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    border-bottom: 1px solid #16213e;
+  }
+  #current-conditions .location { font-size: 0.85rem; color: #e94560; font-weight: bold; }
+  #current-conditions .temp { font-size: 1.5rem; color: #fff; font-weight: bold; }
+  #current-conditions .details { font-size: 0.8rem; color: #ccc; }
+  #current-conditions .details span { margin-right: 12px; }
+  #current-conditions .wind { color: #00b0ff; }
+  
+  #map { height: calc(100vh - 110px); width: 100%; }
   #alert-list { max-height: 200px; overflow-y: auto; padding: 10px 15px; background: #16213e; border-top: 2px solid #0f3460; }
   #alert-list h3 { font-size: 0.85rem; color: #e94560; margin-bottom: 8px; }
   .alert-item { background: #1a1a2e; border-left: 4px solid #555; padding: 8px 12px; margin-bottom: 6px; border-radius: 0 4px 4px 0; cursor: pointer; }
@@ -43,12 +60,19 @@
   @media (max-width: 600px) {
     #header h1 { font-size: 0.95rem; }
     #alert-list { max-height: 150px; }
+    #current-conditions { flex-wrap: wrap; gap: 10px; }
+    #current-conditions .temp { font-size: 1.2rem; }
   }
-  #radar-toggle {
+  #layer-controls {
     position: absolute;
-    top: 62px;
+    top: 70px;
     right: 10px;
     z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .layer-btn {
     background: #16213e;
     color: #e0e0e0;
     border: 2px solid #0f3460;
@@ -57,9 +81,10 @@
     cursor: pointer;
     font-size: 0.8rem;
     font-weight: bold;
+    white-space: nowrap;
   }
-  #radar-toggle:hover { background: #0f3460; }
-  #radar-toggle.active { background: #e94560; color: white; border-color: #e94560; }
+  .layer-btn:hover { background: #0f3460; }
+  .layer-btn.active { background: #e94560; color: white; border-color: #e94560; }
 </style>
 </head>
 <body>
@@ -72,17 +97,33 @@
 </div>
 
 <div id="header">
-  <h1>⚠ Ohio Alert Monitor</h1>
-  <div>
-    <span id="alert-count"></span>
-    <span id="last-update"></span>
+  <div id="header-top">
+    <h1>⚠ Ohio Alert Monitor</h1>
+    <div>
+      <span id="alert-count"></span>
+      <span id="last-update"></span>
+    </div>
+    <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Initializing...</span></div>
   </div>
-  <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Initializing...</span></div>
+  
+  <!-- Current Conditions -->
+  <div id="current-conditions">
+    <span class="location">Cincinnati (KCYI)</span>
+    <span class="temp" id="temp">--°F</span>
+    <div class="details">
+      <span id="conditions">Loading...</span>
+      <span class="wind" id="wind">Wind: --</span>
+      <span id="humidity">Humidity: --%</span>
+    </div>
+  </div>
 </div>
 
 <div id="map"></div>
 
-<button id="radar-toggle" title="Toggle NEXRAD Radar (KIND)">📡 Radar</button>
+<div id="layer-controls">
+  <button class="layer-btn" id="radar-toggle" title="Toggle NEXRAD Radar">📡 Radar</button>
+  <button class="layer-btn" id="sat-toggle" title="Toggle Satellite Imagery">🛰️ Satellite</button>
+</div>
 
 <div id="alert-list" style="display:none;">
   <h3>Active Alerts</h3>
@@ -118,7 +159,9 @@ const SEVERITY_COLORS = {
 let map;
 let layerGroup;
 let radarLayer;
+let satLayer;
 let radarVisible = false;
+let satVisible = false;
 let allAlerts = [];
 
 function initMap() {
@@ -137,24 +180,44 @@ function initMap() {
   // NEXRAD radar overlay — KIND (Indianapolis, IN)
   radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png', {
     opacity: 0.6,
-    zIndex: 500,
-    detectRetina: true
+    zIndex: 500
+  });
+
+  // Satellite layer — NOAA GOES-East (covers US/East Coast)
+  satLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png', {
+    opacity: 0.7,
+    zIndex: 499
   });
 
   map.setView([39.5, -83.8], 8);
 
   // Radar toggle button
-  const btn = document.getElementById('radar-toggle');
-  btn.addEventListener('click', () => {
+  const radarBtn = document.getElementById('radar-toggle');
+  radarBtn.addEventListener('click', () => {
     radarVisible = !radarVisible;
     if (radarVisible) {
       radarLayer.addTo(map);
-      btn.classList.add('active');
-      btn.textContent = '📡 Radar ON';
+      radarBtn.classList.add('active');
+      radarBtn.textContent = '📡 Radar ON';
     } else {
       map.removeLayer(radarLayer);
-      btn.classList.remove('active');
-      btn.textContent = '📡 Radar';
+      radarBtn.classList.remove('active');
+      radarBtn.textContent = '📡 Radar';
+    }
+  });
+
+  // Satellite toggle button
+  const satBtn = document.getElementById('sat-toggle');
+  satBtn.addEventListener('click', () => {
+    satVisible = !satVisible;
+    if (satVisible) {
+      satLayer.addTo(map);
+      satBtn.classList.add('active');
+      satBtn.textContent = '🛰️ Satellite ON';
+    } else {
+      map.removeLayer(satLayer);
+      satBtn.classList.remove('active');
+      satBtn.textContent = '🛰️ Satellite';
     }
   });
 }
@@ -299,12 +362,61 @@ function renderAlerts(alerts) {
   document.getElementById('loading').style.display = 'none';
 }
 
+function fetchCurrentConditions() {
+  // Cincinnati area (KCYI - Cincinnati/Northern Kentucky International Airport)
+  const forecastPoint = 'https://api.weather.gov/points/39.048,-84.667'; // Near Cincinnati
+  
+  fetch(PROXY + encodeURIComponent(forecastPoint))
+    .then(res => res.json())
+    .then(pointData => {
+      const forecastUrl = pointData.properties.forecastHourly;
+      
+      fetch(PROXY + encodeURIComponent(forecastUrl))
+        .then(res => res.json())
+        .then(forecastData => {
+          const periods = forecastData.properties.periods;
+          if (periods && periods.length > 0) {
+            const current = periods[0];
+            document.getElementById('temp').textContent = current.temperature + '°F';
+            document.getElementById('conditions').textContent = current.shortForecast || '';
+            
+            // Try to get wind from the next period or use a direct observation endpoint
+            const obsUrl = pointData.properties.observationStations;
+            fetch(PROXY + encodeURIComponent(obsUrl))
+              .then(res => res.json())
+              .then(obsData => {
+                const obsUrl = obsData.features[0].id + '/observations/latest';
+                fetch(PROXY + encodeURIComponent(obsUrl))
+                  .then(res => res.json())
+                  .then(obs => {
+                    if (obs && obs.properties) {
+                      const p = obs.properties;
+                      if (p.windSpeed) document.getElementById('wind').textContent = 'Wind: ' + p.windSpeed.value + ' ' + p.windSpeed.units;
+                      if (p.relativeHumidity) document.getElementById('humidity').textContent = 'Humidity: ' + p.relativeHumidity.value + '%';
+                    }
+                  }).catch(() => {
+                    // Fallback if obs fails
+                  });
+              }).catch(() => {
+                // Fallback if obs list fails
+              });
+          }
+        }).catch(() => {
+          // Fallback if forecast fails
+        });
+    }).catch(() => {
+      // Fallback if point data fails
+    });
+}
+
 // Initialize
 initMap();
 fetchAlerts();
+fetchCurrentConditions();
 
 // Refresh every 60 seconds
 setInterval(fetchAlerts, 60000);
+setInterval(fetchCurrentConditions, 300000); // Current conditions every 5 minutes
 </script>
 </body>
 </html>
