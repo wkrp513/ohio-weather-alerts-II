@@ -44,6 +44,22 @@
     #header h1 { font-size: 0.95rem; }
     #alert-list { max-height: 150px; }
   }
+  #radar-toggle {
+    position: absolute;
+    top: 62px;
+    right: 10px;
+    z-index: 1000;
+    background: #16213e;
+    color: #e0e0e0;
+    border: 2px solid #0f3460;
+    padding: 8px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: bold;
+  }
+  #radar-toggle:hover { background: #0f3460; }
+  #radar-toggle.active { background: #e94560; color: white; border-color: #e94560; }
 </style>
 </head>
 <body>
@@ -65,6 +81,8 @@
 </div>
 
 <div id="map"></div>
+
+<button id="radar-toggle" title="Toggle NEXRAD Radar (KIND)">📡 Radar</button>
 
 <div id="alert-list" style="display:none;">
   <h3>Active Alerts</h3>
@@ -99,6 +117,8 @@ const SEVERITY_COLORS = {
 
 let map;
 let layerGroup;
+let radarLayer;
+let radarVisible = false;
 let allAlerts = [];
 
 function initMap() {
@@ -113,7 +133,30 @@ function initMap() {
   }).addTo(map);
 
   layerGroup = L.layerGroup().addTo(map);
+
+  // NEXRAD radar overlay — KIND (Indianapolis, IN)
+  radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png', {
+    opacity: 0.6,
+    zIndex: 500,
+    detectRetina: true
+  });
+
   map.setView([39.5, -83.8], 8);
+
+  // Radar toggle button
+  const btn = document.getElementById('radar-toggle');
+  btn.addEventListener('click', () => {
+    radarVisible = !radarVisible;
+    if (radarVisible) {
+      radarLayer.addTo(map);
+      btn.classList.add('active');
+      btn.textContent = '📡 Radar ON';
+    } else {
+      map.removeLayer(radarLayer);
+      btn.classList.remove('active');
+      btn.textContent = '📡 Radar';
+    }
+  });
 }
 
 function getSeverityColor(alert) {
