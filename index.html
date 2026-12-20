@@ -246,7 +246,7 @@ function initMap() {
       satBtn.classList.add('active');
       satBtn.textContent = '🛰️ Satellite ON';
     } else {
-      map.removeLayer(SatLayer);
+      map.removeLayer(satLayer);
       satBtn.classList.remove('active');
       satBtn.textContent = '🛰️ Satellite';
     }
@@ -262,7 +262,25 @@ function getSeverityColor(alert) {
   return '#555';
 }
 
-const PROXY = 'https://api.allorigins.win/raw?url=';
+// Use two different proxies to ensure reliability
+const PROXY1 = 'https://api.allorigins.win/raw?url=';
+const PROXY2 = 'https://corsproxy.io/?';
+
+function fetchWithProxy(url) {
+  return fetch(PROXY1 + encodeURIComponent(url))
+    .then(res => {
+      if (res.ok) return res.text();
+      return fetch(PROXY2 + encodeURIComponent(url))
+        .then(res2 => {
+          if (res2.ok) return res2.text();
+          throw new Error('Proxy failed');
+        });
+    })
+    .then(text => {
+      if (!text) throw new Error('Empty response');
+      return JSON.parse(text);
+    });
+}
 
 function fetchAlerts() {
   const statusDot = document.getElementById('status-dot');
@@ -272,11 +290,7 @@ function fetchAlerts() {
   statusText.textContent = 'Checking...';
 
   const promises = ZONES.map(zone =>
-    fetch(PROXY + encodeURIComponent('https://api.weather.gov/alerts/active.json?zone=' + zone))
-      .then(res => {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
+    fetchWithProxy('https://api.weather.gov/alerts/active.json?zone=' + zone)
       .then(data => data && data.features ? data.features : [])
       .catch(err => {
         console.error('Failed to fetch zone ' + zone + ':', err);
@@ -391,15 +405,13 @@ function renderAlerts(alerts) {
 
 // Helper to fetch observation for a specific city
 function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
-  fetch(PROXY + encodeURIComponent(pointUrl))
-    .then(res => res.json())
+  fetchWithProxy(pointUrl)
     .then(pointData => {
       const forecastUrl = pointData.properties.forecastHourly;
       const obsStationsUrl = pointData.properties.observationStations;
       
       // Get temp/condition from forecast
-      fetch(PROXY + encodeURIComponent(forecastUrl))
-        .then(res => res.json())
+      fetchWithProxy(forecastUrl)
         .then(forecastData => {
           const periods = forecastData.properties.periods;
           if (periods && periods.length > 0) {
@@ -410,13 +422,11 @@ function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
         }).catch(() => {});
 
       // Get wind/humidity from observation station
-      fetch(PROXY + encodeURIComponent(obsStationsUrl))
-        .then(res => res.json())
+      fetchWithProxy(obsStationsUrl)
         .then(obsData => {
           if (obsData.features && obsData.features.length > 0) {
             const obsUrl = obsData.features[0].id + '/observations/latest';
-            fetch(PROXY + encodeURIComponent(obsUrl))
-              .then(res => res.json())
+            fetchWithProxy(obsUrl)
               .then(obs => {
                 if (obs && obs.properties) {
                   const p = obs.properties;
