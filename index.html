@@ -24,14 +24,27 @@
     padding: 10px 20px;
     display: flex;
     align-items: center;
-    gap: 20px;
+    justify-content: center;
+    gap: 40px;
     border-bottom: 1px solid #16213e;
   }
-  #current-conditions .location { font-size: 0.85rem; color: #e94560; font-weight: bold; }
-  #current-conditions .temp { font-size: 1.5rem; color: #fff; font-weight: bold; }
-  #current-conditions .details { font-size: 0.8rem; color: #ccc; }
-  #current-conditions .details span { margin-right: 12px; }
-  #current-conditions .wind { color: #00b0ff; }
+  .city-conditions {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+  }
+  .city-name { 
+    font-size: 0.85rem; 
+    color: #e94560; 
+    font-weight: bold; 
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .city-temp { font-size: 1.4rem; color: #fff; font-weight: bold; }
+  .city-details { font-size: 0.8rem; color: #ccc; }
+  .city-details span { margin-right: 10px; }
+  .wind { color: #00b0ff; }
+  .humidity { color: #a0e0ff; }
   
   #map { height: calc(100vh - 110px); width: 100%; }
   #alert-list { max-height: 200px; overflow-y: auto; padding: 10px 15px; background: #16213e; border-top: 2px solid #0f3460; }
@@ -60,8 +73,8 @@
   @media (max-width: 600px) {
     #header h1 { font-size: 0.95rem; }
     #alert-list { max-height: 150px; }
-    #current-conditions { flex-wrap: wrap; gap: 10px; }
-    #current-conditions .temp { font-size: 1.2rem; }
+    #current-conditions { flex-wrap: wrap; gap: 15px; justify-content: flex-start; }
+    .city-temp { font-size: 1.2rem; }
   }
   #layer-controls {
     position: absolute;
@@ -108,12 +121,26 @@
   
   <!-- Current Conditions -->
   <div id="current-conditions">
-    <span class="location">Cincinnati (KCYI)</span>
-    <span class="temp" id="temp">--°F</span>
-    <div class="details">
-      <span id="conditions">Loading...</span>
-      <span class="wind" id="wind">Wind: --</span>
-      <span id="humidity">Humidity: --%</span>
+    <!-- Cincinnati -->
+    <div class="city-conditions">
+      <span class="city-name">Cincinnati (KLUK)</span>
+      <span class="city-temp" id="cincy-temp">--°F</span>
+      <div class="city-details">
+        <span id="cincy-conditions">Loading...</span>
+        <span class="wind" id="cincy-wind">Wind: --</span>
+        <span class="humidity" id="cincy-humidity">Hum: --%</span>
+      </div>
+    </div>
+    
+    <!-- Dayton -->
+    <div class="city-conditions">
+      <span class="city-name">Dayton (KMGY)</span>
+      <span class="city-temp" id="dayton-temp">--°F</span>
+      <div class="city-details">
+        <span id="dayton-conditions">Loading...</span>
+        <span class="wind" id="dayton-wind">Wind: --</span>
+        <span class="humidity" id="dayton-humidity">Hum: --%</span>
+      </div>
     </div>
   </div>
 </div>
@@ -156,6 +183,10 @@ const SEVERITY_COLORS = {
   'Minor': '#00b0ff'
 };
 
+// Coordinates for NWS point lookup
+const CINCINNATI_POINT = 'https://api.weather.gov/points/39.048,-84.667'; // Near KLUK
+const DAYTON_POINT = 'https://api.weather.gov/points/39.900,-84.170';    // Near KMGY
+
 let map;
 let layerGroup;
 let radarLayer;
@@ -183,7 +214,7 @@ function initMap() {
     zIndex: 500
   });
 
-  // Satellite layer — NOAA GOES-East (covers US/East Coast)
+  // Satellite layer — NOAA GOES-East
   satLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png', {
     opacity: 0.7,
     zIndex: 499
@@ -191,7 +222,7 @@ function initMap() {
 
   map.setView([39.5, -83.8], 8);
 
-  // Radar toggle button
+  // Radar toggle
   const radarBtn = document.getElementById('radar-toggle');
   radarBtn.addEventListener('click', () => {
     radarVisible = !radarVisible;
@@ -206,7 +237,7 @@ function initMap() {
     }
   });
 
-  // Satellite toggle button
+  // Satellite toggle
   const satBtn = document.getElementById('sat-toggle');
   satBtn.addEventListener('click', () => {
     satVisible = !satVisible;
@@ -215,7 +246,7 @@ function initMap() {
       satBtn.classList.add('active');
       satBtn.textContent = '🛰️ Satellite ON';
     } else {
-      map.removeLayer(satLayer);
+      map.removeLayer(SatLayer);
       satBtn.classList.remove('active');
       satBtn.textContent = '🛰️ Satellite';
     }
@@ -231,7 +262,6 @@ function getSeverityColor(alert) {
   return '#555';
 }
 
-// Use allorigins proxy to avoid NWS User-Agent requirement
 const PROXY = 'https://api.allorigins.win/raw?url=';
 
 function fetchAlerts() {
@@ -308,7 +338,6 @@ function renderAlerts(alerts) {
       return '';
     })();
 
-    // Add to map
     if (alert.geometry) {
       const polygon = L.geoJSON(alert.geometry, {
         style: {
@@ -330,7 +359,6 @@ function renderAlerts(alerts) {
       layerGroup.addLayer(polygon);
     }
 
-    // Add to list
     const item = document.createElement('div');
     item.className = `alert-item ${sevClass} ${typeClass}`;
     item.innerHTML = `
@@ -348,7 +376,6 @@ function renderAlerts(alerts) {
 
   document.getElementById('alert-list').style.display = alerts.length > 0 ? 'block' : 'none';
 
-  // Fit map to show all alerts
   if (alerts.length > 0) {
     let allFeatures = alerts.filter(a => a.geometry).map(a => a.geometry);
     if (allFeatures.length > 0) {
@@ -362,51 +389,49 @@ function renderAlerts(alerts) {
   document.getElementById('loading').style.display = 'none';
 }
 
-function fetchCurrentConditions() {
-  // Cincinnati area (KCYI - Cincinnati/Northern Kentucky International Airport)
-  const forecastPoint = 'https://api.weather.gov/points/39.048,-84.667'; // Near Cincinnati
-  
-  fetch(PROXY + encodeURIComponent(forecastPoint))
+// Helper to fetch observation for a specific city
+function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
+  fetch(PROXY + encodeURIComponent(pointUrl))
     .then(res => res.json())
     .then(pointData => {
       const forecastUrl = pointData.properties.forecastHourly;
+      const obsStationsUrl = pointData.properties.observationStations;
       
+      // Get temp/condition from forecast
       fetch(PROXY + encodeURIComponent(forecastUrl))
         .then(res => res.json())
         .then(forecastData => {
           const periods = forecastData.properties.periods;
           if (periods && periods.length > 0) {
             const current = periods[0];
-            document.getElementById('temp').textContent = current.temperature + '°F';
-            document.getElementById('conditions').textContent = current.shortForecast || '';
-            
-            // Try to get wind from the next period or use a direct observation endpoint
-            const obsUrl = pointData.properties.observationStations;
+            document.getElementById(tempElId).textContent = current.temperature + '°F';
+            document.getElementById(condElId).textContent = current.shortForecast || '';
+          }
+        }).catch(() => {});
+
+      // Get wind/humidity from observation station
+      fetch(PROXY + encodeURIComponent(obsStationsUrl))
+        .then(res => res.json())
+        .then(obsData => {
+          if (obsData.features && obsData.features.length > 0) {
+            const obsUrl = obsData.features[0].id + '/observations/latest';
             fetch(PROXY + encodeURIComponent(obsUrl))
               .then(res => res.json())
-              .then(obsData => {
-                const obsUrl = obsData.features[0].id + '/observations/latest';
-                fetch(PROXY + encodeURIComponent(obsUrl))
-                  .then(res => res.json())
-                  .then(obs => {
-                    if (obs && obs.properties) {
-                      const p = obs.properties;
-                      if (p.windSpeed) document.getElementById('wind').textContent = 'Wind: ' + p.windSpeed.value + ' ' + p.windSpeed.units;
-                      if (p.relativeHumidity) document.getElementById('humidity').textContent = 'Humidity: ' + p.relativeHumidity.value + '%';
-                    }
-                  }).catch(() => {
-                    // Fallback if obs fails
-                  });
-              }).catch(() => {
-                // Fallback if obs list fails
-              });
+              .then(obs => {
+                if (obs && obs.properties) {
+                  const p = obs.properties;
+                  if (p.windSpeed) document.getElementById(windElId).textContent = 'Wind: ' + p.windSpeed.value + ' ' + p.windSpeed.units;
+                  if (p.relativeHumidity) document.getElementById(humElId).textContent = 'Hum: ' + p.relativeHumidity.value + '%';
+                }
+              }).catch(() => {});
           }
-        }).catch(() => {
-          // Fallback if forecast fails
-        });
-    }).catch(() => {
-      // Fallback if point data fails
-    });
+        }).catch(() => {});
+    }).catch(() => {});
+}
+
+function fetchCurrentConditions() {
+  updateCityConditions(CINCINNATI_POINT, 'cincy-temp', 'cincy-conditions', 'cincy-wind', 'cincy-humidity');
+  updateCityConditions(DAYTON_POINT, 'dayton-temp', 'dayton-conditions', 'dayton-wind', 'dayton-humidity');
 }
 
 // Initialize
@@ -414,9 +439,9 @@ initMap();
 fetchAlerts();
 fetchCurrentConditions();
 
-// Refresh every 60 seconds
+// Refresh every 60 seconds for alerts, 5 minutes for conditions
 setInterval(fetchAlerts, 60000);
-setInterval(fetchCurrentConditions, 300000); // Current conditions every 5 minutes
+setInterval(fetchCurrentConditions, 300000);
 </script>
 </body>
 </html>
