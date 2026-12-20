@@ -276,7 +276,6 @@ async function fetchWithProxy(url) {
       if (!response.ok) continue;
       const text = await response.text();
       if (!text || text.trim().startsWith('<')) {
-        // If it starts with '<', it's HTML (error page), not JSON. Try next proxy.
         console.warn(`Proxy ${proxy} returned HTML for ${url}. Trying next...`);
         continue;
       }
@@ -289,6 +288,39 @@ async function fetchWithProxy(url) {
   throw new Error(`All proxies failed for ${url}`);
 }
 
+// Parse RSS Atom feed to find alerts
+function parseRssAlerts(xmlText) {
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+  const entries = xmlDoc.getElementsByTagName("entry");
+  const alerts = [];
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const title = entry.getElementsByTagName("title")[0]?.textContent || "";
+    const desc = entry.getElementsByTagName("summary")[0]?.textContent || entry.getElementsByTagName("content")[0]?.textContent || "";
+    const updated = entry.getElementsByTagName("updated")[0]?.textContent || "";
+    
+    // Try to find geometry in the link
+    const link = entry.getElementsByTagName("link")[0]?.getAttribute("href") || "";
+    
+    // NWS RSS doesn't have geometry directly, we need to fetch the detail page for geometry
+    // But for now, we'll just show the text alerts. 
+    // To get geometry, we'd need to fetch the JSON for each alert URL, which is too slow for many alerts.
+    // Instead, we'll just show a list.
+    
+    alerts.push({
+      properties: {
+        title: title,
+        description: desc,
+        updated: updated,
+        url: link
+      }
+    });
+  }
+  return alerts;
+}
+
 function fetchAlerts() {
   const statusDot = document.getElementById('status-dot');
   const statusText = document.getElementById('status-text');
@@ -296,17 +328,18 @@ function fetchAlerts() {
   statusDot.className = 'dot';
   statusText.textContent = 'Checking...';
 
-  const promises = ZONES.map(zone =>
-    fetchWithProxy(`https://api.weather.gov/alerts/active.json?zone=${zone}`)
-      .then(data => data && data.features ? data.features : [])
+  // Use RSS feeds instead of JSON API
+  const rssPromises = ZONES.map(zone =>
+    fetchWithProxy(`https://api.weather.gov/alerts/active.atom?zone=${zone}`)
+      .then(xmlText => parseRssAlerts(xmlText))
       .catch(err => {
-        console.error(`Failed to fetch zone ${zone}:`, err);
+        console.error(`Failed to fetch RSS for zone ${zone}:`, err);
         return [];
       })
   );
 
-  Promise.all(promises).then(results => {
-    allAlerts = results.flat().filter(a => a);
+  Promise.all(rssPromises).then(results => {
+    allAlerts = results.flat();
     
     if (allAlerts.length === 0) {
       document.getElementById('loading').style.display = 'none';
@@ -329,7 +362,6 @@ function fetchAlerts() {
 }
 
 function renderAlerts(alerts) {
-  layerGroup.clearLayers();
   const alertItemsDiv = document.getElementById('alert-items');
   alertItemsDiv.innerHTML = '';
 
@@ -337,76 +369,35 @@ function renderAlerts(alerts) {
 
   alerts.forEach((alert, idx) => {
     const props = alert.properties;
-    const zone = (props.geocode && props.geocode.CWA) ? props.geocode.CWA : 'Unknown';
-    const county = COUNTY_NAMES[zone] || zone;
-    const severity = props.severity || 'Unknown';
-    const event = props.event || 'Alert';
+    const title = props.title || 'Alert';
     const desc = props.description || '';
-    const severityColor = getSeverityColor(alert);
-
+    
+    // Extract severity from title or description
+    let severity = 'Unknown';
+    if (title.includes('Warning')) severity = 'Warning';
+    else if (title.includes('Watch')) severity = 'Watch';
+    else if (title.includes('Advisory')) severity = 'Advisory';
+    
     const sevClass = (() => {
-      const sev = severity.toLowerCase();
-      if (sev.includes('extreme')) return 'severity-extreme';
-      if (sev.includes('severe')) return 'severity-severe';
-      if (sev.includes('moderate')) return 'severity-moderate';
-      if (sev.includes('minor')) return 'severity-minor';
-      return '';
+      if (severity.includes('Warning')) return 'severity-extreme';
+      if (severity.includes('Watch')) return 'type-watch';
+      if (severity.includes('Advisory')) return 'severity-moderate';
+      return 'severity-minor';
     })();
-
-    const typeClass = (() => {
-      const ev = event.toLowerCase();
-      if (ev.includes('watch')) return 'type-watch';
-      return '';
-    })();
-
-    if (alert.geometry) {
-      const polygon = L.geoJSON(alert.geometry, {
-        style: {
-          color: severityColor,
-          weight: 2,
-          fillColor: severityColor,
-          fillOpacity: 0.25
-        }
-      });
-
-      polygon.bindPopup(`
-        <strong>${event}</strong><br>
-        <span style="color:${severityColor}; font-weight:bold;">${severity}</span><br>
-        <div class="popup-county">County: ${county}</div>
-        <div class="popup-details">${desc.substring(0, 200)}${desc.length > 200 ? '...' : ''}</div>
-        <div style="margin-top:6px;"><a href="${props.url || '#'}" target="_blank" style="color:#e94560;">View Details →</a></div>
-      `);
-
-      layerGroup.addLayer(polygon);
-    }
 
     const item = document.createElement('div');
-    item.className = `alert-item ${sevClass} ${typeClass}`;
+    item.className = `alert-item ${sevClass}`;
     item.innerHTML = `
-      <div class="alert-type">${event} — ${severity}</div>
+      <div class="alert-type">${title}</div>
       <div class="alert-desc">${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}</div>
-      <div class="alert-county">${county}</div>
     `;
-    item.addEventListener('click', () => {
-      if (alert.geometry) {
-        map.fitBounds(L.geoJSON(alert.geometry).getBounds());
-      }
-    });
+    if (props.url) {
+      item.addEventListener('click', () => window.open(props.url, '_blank'));
+    }
     alertItemsDiv.appendChild(item);
   });
 
   document.getElementById('alert-list').style.display = alerts.length > 0 ? 'block' : 'none';
-
-  if (alerts.length > 0) {
-    let allFeatures = alerts.filter(a => a.geometry).map(a => a.geometry);
-    if (allFeatures.length > 0) {
-      try {
-        const bounds = L.geoJSON({ type: 'FeatureCollection', features: allFeatures }).getBounds();
-        map.fitBounds(bounds, { padding: [30, 30] });
-      } catch(e) {}
-    }
-  }
-
   document.getElementById('loading').style.display = 'none';
 }
 
@@ -417,7 +408,6 @@ function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
       const forecastUrl = pointData.properties.forecastHourly;
       const obsStationsUrl = pointData.properties.observationStations;
       
-      // Get temp/condition from forecast
       fetchWithProxy(forecastUrl)
         .then(forecastData => {
           const periods = forecastData.properties.periods;
@@ -428,7 +418,6 @@ function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
           }
         }).catch(() => {});
 
-      // Get wind/humidity from observation station
       fetchWithProxy(obsStationsUrl)
         .then(obsData => {
           if (obsData.features && obsData.features.length > 0) {
