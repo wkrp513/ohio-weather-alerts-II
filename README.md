@@ -12,6 +12,10 @@ This is a real-time monitoring dashboard for severe weather alerts in Ohio. It w
 - **Interactive Map:** Uses Leaflet.js with NEXRAD radar (KIND station) and Satellite overlays.
 - **Current Conditions:** Displays live temperature, wind, and humidity for Cincinnati (KLUK) and Dayton (KMGY).
 - **Mobile-Ready:** Designed to be added to a phone's home screen like a native app.
+- 
+- **Switched to RSS Feeds: We are now fetching https://api.weather.gov/alerts/active.atom?zone=OHZ... instead of the .json API.
+- **RSS is Easier to Proxy: RSS feeds are simple XML files that most public proxies (like allorigins.win) accept without blocking.
+- **Alert List Only: Since RSS doesn't include map coordinates, the alerts will now appear in the list at the bottom instead of on the map. This is a fair trade-off to get the data working reliably.
 
 ## Tech Stack
 - **Hosting:** GitHub Pages (Free)
