@@ -15,10 +15,10 @@
   #header .status { font-size: 0.8rem; color: #aaa; }
   #header .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #555; margin-right: 6px; vertical-align: middle; }
   #header .status .dot.live { background: #00e676; }
-  #header .status .dot.error { background: #ff1744; }
   #last-update { font-size: 0.75rem; color: #888; }
   #alert-count { font-size: 0.85rem; color: #e94560; font-weight: bold; }
   
+  /* Current Conditions Panel */
   #current-conditions {
     background: #0f3460;
     padding: 10px 20px;
@@ -45,11 +45,6 @@
   .city-details span { margin-right: 10px; }
   .wind { color: #00b0ff; }
   .humidity { color: #a0e0ff; }
-  .flight-cat { font-weight: bold; padding: 1px 6px; border-radius: 3px; font-size: 0.75rem; }
-  .flight-cat.vfr { color: #00e676; }
-  .flight-cat.mvfr { color: #ffd600; }
-  .flight-cat.ifr { color: #ff6d00; }
-  .flight-cat.lifr { color: #ff1744; }
   
   #map { height: calc(100vh - 110px); width: 100%; }
   #alert-list { max-height: 200px; overflow-y: auto; padding: 10px 15px; background: #16213e; border-top: 2px solid #0f3460; }
@@ -67,33 +62,14 @@
   #loading { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #1a1a2e; display: flex; align-items: center; justify-content: center; z-index: 1000; }
   #loading .spinner { width: 40px; height: 40px; border: 4px solid #333; border-top-color: #e94560; border-radius: 50%; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  #info-panel {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    z-index: 999;
-    background: #16213e;
-    padding: 30px 40px;
-    border-radius: 8px;
-    border: 1px solid #0f3460;
-    max-width: 500px;
-  }
-  #info-panel.hidden { display: none; }
-  #info-panel h2 { font-size: 1.3rem; margin-bottom: 8px; }
-  #info-panel p { color: #888; font-size: 0.9rem; }
-  #info-panel .retry-btn {
-    margin-top: 15px;
-    padding: 8px 20px;
-    background: #e94560;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.85rem;
-  }
-  #info-panel .retry-btn:hover { background: #c73a52; }
+  .leaflet-popup-content { color: #333; font-size: 0.85rem; }
+  .leaflet-popup-content strong { color: #e94560; }
+  .leaflet-popup-content .popup-county { font-size: 0.75rem; color: #666; margin-top: 4px; }
+  .leaflet-popup-content .popup-severity { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 0.7rem; font-weight: bold; color: white; margin-top: 4px; }
+  .leaflet-popup-content .popup-details { margin-top: 6px; font-size: 0.75rem; color: #555; }
+  #no-alerts { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 999; }
+  #no-alerts h2 { color: #00e676; font-size: 1.5rem; }
+  #no-alerts p { color: #888; font-size: 0.9rem; margin-top: 8px; }
   @media (max-width: 600px) {
     #header h1 { font-size: 0.95rem; }
     #alert-list { max-height: 150px; }
@@ -128,11 +104,9 @@
 
 <div id="loading"><div class="spinner"></div></div>
 
-<!-- Single info panel that shows the relevant message -->
-<div id="info-panel" class="hidden">
-  <h2 id="info-title"></h2>
-  <p id="info-message"></p>
-  <button class="retry-btn" onclick="retryFetch()">Retry</button>
+<div id="no-alerts" style="display:none;">
+  <h2>No Active Alerts</h2>
+  <p>All clear for your monitored counties.</p>
 </div>
 
 <div id="header">
@@ -142,33 +116,30 @@
       <span id="alert-count"></span>
       <span id="last-update"></span>
     </div>
-    <div class="status">
-      <span class="dot" id="status-dot"></span>
-      <span id="status-text">Initializing...</span>
-    </div>
+    <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Initializing...</span></div>
   </div>
   
   <!-- Current Conditions -->
   <div id="current-conditions">
-    <!-- Cincinnati - KCVG -->
+    <!-- Cincinnati -->
     <div class="city-conditions">
-      <span class="city-name">Cincinnati (KCVG)</span>
+      <span class="city-name">Cincinnati (KLUK)</span>
       <span class="city-temp" id="cincy-temp">--°F</span>
       <div class="city-details">
         <span id="cincy-conditions">Loading...</span>
         <span class="wind" id="cincy-wind">Wind: --</span>
-        <span id="cincy-flight-cat"></span>
+        <span class="humidity" id="cincy-humidity">Hum: --%</span>
       </div>
     </div>
     
-    <!-- Dayton - KDAY -->
+    <!-- Dayton -->
     <div class="city-conditions">
-      <span class="city-name">Dayton (KDAY)</span>
+      <span class="city-name">Dayton (KMGY)</span>
       <span class="city-temp" id="dayton-temp">--°F</span>
       <div class="city-details">
         <span id="dayton-conditions">Loading...</span>
         <span class="wind" id="dayton-wind">Wind: --</span>
-        <span id="dayton-flight-cat"></span>
+        <span class="humidity" id="dayton-humidity">Hum: --%</span>
       </div>
     </div>
   </div>
@@ -187,10 +158,16 @@
 </div>
 
 <script>
-// ==================== CONFIG ====================
-const ZONES = 'OHZ006,OHZ055,OHZ069,OHZ057,OHZ061,OHZ077';
+const ZONES = [
+  'OHZ006', // Ottawa
+  'OHZ055', // Montgomery
+  'OHZ069', // Warren
+  'OHZ057', // Butler
+  'OHZ061', // Hamilton
+  'OHZ077'  // Clermont
+];
 
-const ZONE_NAMES = {
+const COUNTY_NAMES = {
   'OHZ006': 'Ottawa',
   'OHZ055': 'Montgomery',
   'OHZ069': 'Warren',
@@ -199,47 +176,25 @@ const ZONE_NAMES = {
   'OHZ077': 'Clermont'
 };
 
-// ==================== STATE ====================
+const SEVERITY_COLORS = {
+  'Extreme': '#ff1744',
+  'Severe': '#ff6d00',
+  'Moderate': '#ffd600',
+  'Minor': '#00b0ff'
+};
+
+// Coordinates for NWS point lookup
+const CINCINNATI_POINT = 'https://api.weather.gov/points/39.048,-84.667'; // Near KLUK
+const DAYTON_POINT = 'https://api.weather.gov/points/39.900,-84.170';    // Near KMGY
+
 let map;
+let layerGroup;
 let radarLayer;
 let satLayer;
 let radarVisible = false;
 let satVisible = false;
 let allAlerts = [];
-let metarFailed = false;
-let alertsFailed = false;
 
-// ==================== PROXY ====================
-async function fetchWithProxy(url, retries = 2) {
-  const proxies = [
-    'https://api.allorigins.win/raw?url=',
-    'https://api.allorigins.com/raw?url=',
-    'https://corsproxy.io/?'
-  ];
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    for (const proxy of proxies) {
-      try {
-        const fullUrl = proxy + encodeURIComponent(url);
-        const response = await fetch(fullUrl, { signal: AbortSignal.timeout(8000) });
-        if (!response.ok) continue;
-        const text = await response.text();
-        if (!text || text.trim().length < 10) continue;
-        if (text.trim().startsWith('<')) {
-          console.warn(`Proxy ${proxy} returned HTML for ${url}`);
-          continue;
-        }
-        return JSON.parse(text);
-      } catch (err) {
-        if (attempt === retries) continue;
-        await new Promise(r => setTimeout(r, 1000 * attempt));
-      }
-    }
-  }
-  throw new Error(`All proxies exhausted for ${url}`);
-}
-
-// ==================== MAP ====================
 function initMap() {
   map = L.map('map', {
     zoomControl: true,
@@ -251,11 +206,15 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
+  layerGroup = L.layerGroup().addTo(map);
+
+  // NEXRAD radar overlay — KIND (Indianapolis, IN)
   radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png', {
     opacity: 0.6,
     zIndex: 500
   });
 
+  // Satellite layer — NOAA GOES-East
   satLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png', {
     opacity: 0.7,
     zIndex: 499
@@ -263,256 +222,232 @@ function initMap() {
 
   map.setView([39.5, -83.8], 8);
 
-  document.getElementById('radar-toggle').addEventListener('click', () => {
+  // Radar toggle
+  const radarBtn = document.getElementById('radar-toggle');
+  radarBtn.addEventListener('click', () => {
     radarVisible = !radarVisible;
-    if (radarVisible) { radarLayer.addTo(map); document.getElementById('radar-toggle').classList.add('active'); document.getElementById('radar-toggle').textContent = '📡 Radar ON'; }
-    else { map.removeLayer(radarLayer); document.getElementById('radar-toggle').classList.remove('active'); document.getElementById('radar-toggle').textContent = '📡 Radar'; }
+    if (radarVisible) {
+      radarLayer.addTo(map);
+      radarBtn.classList.add('active');
+      radarBtn.textContent = '📡 Radar ON';
+    } else {
+      map.removeLayer(radarLayer);
+      radarBtn.classList.remove('active');
+      radarBtn.textContent = '📡 Radar';
+    }
   });
 
-  document.getElementById('sat-toggle').addEventListener('click', () => {
+  // Satellite toggle
+  const satBtn = document.getElementById('sat-toggle');
+  satBtn.addEventListener('click', () => {
     satVisible = !satVisible;
-    if (satVisible) { satLayer.addTo(map); document.getElementById('sat-toggle').classList.add('active'); document.getElementById('sat-toggle').textContent = '🛰️ Satellite ON'; }
-    else { map.removeLayer(satLayer); document.getElementById('sat-toggle').classList.remove('active'); document.getElementById('sat-toggle').textContent = '🛰️ Satellite'; }
+    if (satVisible) {
+      satLayer.addTo(map);
+      satBtn.classList.add('active');
+      satBtn.textContent = '🛰️ Satellite ON';
+    } else {
+      map.removeLayer(satLayer);
+      satBtn.classList.remove('active');
+      satBtn.textContent = '🛰️ Satellite';
+    }
   });
 }
 
-// ==================== ALERTS (NWS GeoJSON) ====================
-async function fetchAlerts() {
+function getSeverityColor(alert) {
+  const sev = (alert.properties.severity || '').toLowerCase();
+  if (sev.includes('extreme')) return SEVERITY_COLORS['Extreme'];
+  if (sev.includes('severe')) return SEVERITY_COLORS['Severe'];
+  if (sev.includes('moderate')) return SEVERITY_COLORS['Moderate'];
+  if (sev.includes('minor')) return SEVERITY_COLORS['Minor'];
+  return '#555';
+}
+
+// Robust proxy function with multiple fallbacks
+async function fetchWithProxy(url) {
+  const proxies = [
+    'https://api.allorigins.win/raw?url=',
+    'https://api.allorigins.com/raw?url=',
+    'https://corsproxy.io/?'
+  ];
+
+  for (const proxy of proxies) {
+    try {
+      const response = await fetch(proxy + encodeURIComponent(url));
+      if (!response.ok) continue;
+      const text = await response.text();
+      if (!text || text.trim().startsWith('<')) {
+        console.warn(`Proxy ${proxy} returned HTML for ${url}. Trying next...`);
+        continue;
+      }
+      return JSON.parse(text);
+    } catch (err) {
+      console.warn(`Proxy ${proxy} failed for ${url}:`, err.message);
+      continue;
+    }
+  }
+  throw new Error(`All proxies failed for ${url}`);
+}
+
+// Parse RSS Atom feed to find alerts
+function parseRssAlerts(xmlText) {
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+  const entries = xmlDoc.getElementsByTagName("entry");
+  const alerts = [];
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const title = entry.getElementsByTagName("title")[0]?.textContent || "";
+    const desc = entry.getElementsByTagName("summary")[0]?.textContent || entry.getElementsByTagName("content")[0]?.textContent || "";
+    const updated = entry.getElementsByTagName("updated")[0]?.textContent || "";
+    
+    // Try to find geometry in the link
+    const link = entry.getElementsByTagName("link")[0]?.getAttribute("href") || "";
+    
+    // NWS RSS doesn't have geometry directly, we need to fetch the detail page for geometry
+    // But for now, we'll just show the text alerts. 
+    // To get geometry, we'd need to fetch the JSON for each alert URL, which is too slow for many alerts.
+    // Instead, we'll just show a list.
+    
+    alerts.push({
+      properties: {
+        title: title,
+        description: desc,
+        updated: updated,
+        url: link
+      }
+    });
+  }
+  return alerts;
+}
+
+function fetchAlerts() {
   const statusDot = document.getElementById('status-dot');
   const statusText = document.getElementById('status-text');
   
   statusDot.className = 'dot';
   statusText.textContent = 'Checking...';
 
-  try {
-    // Single GeoJSON request for ALL zones — no .atom!
-    const geojson = await fetchWithProxy(
-      `https://api.weather.gov/alerts/active?zone=${ZONES}&active=1&format=geojson`
-    );
+  // Use RSS feeds instead of JSON API
+  const rssPromises = ZONES.map(zone =>
+    fetchWithProxy(`https://api.weather.gov/alerts/active.atom?zone=${zone}`)
+      .then(xmlText => parseRssAlerts(xmlText))
+      .catch(err => {
+        console.error(`Failed to fetch RSS for zone ${zone}:`, err);
+        return [];
+      })
+  );
 
-    if (!geojson || !geojson.features || geojson.features.length === 0) {
-      alertsFailed = false; // successful fetch, just no alerts
+  Promise.all(rssPromises).then(results => {
+    allAlerts = results.flat();
+    
+    if (allAlerts.length === 0) {
       document.getElementById('loading').style.display = 'none';
-      showInfo('✅ No Active Alerts', 'All clear for your monitored counties.', 'none');
+      document.getElementById('no-alerts').style.display = 'block';
       statusDot.className = 'dot live';
       statusText.textContent = 'All Clear';
-      checkFinalState();
       return;
     }
 
-    allAlerts = geojson.features;
-    alertsFailed = false;
+    document.getElementById('no-alerts').style.display = 'none';
     renderAlerts(allAlerts);
     statusDot.className = 'dot live';
     statusText.textContent = 'Live';
     document.getElementById('last-update').textContent = 'Updated: ' + new Date().toLocaleTimeString();
-    checkFinalState();
-    
-  } catch (err) {
-    console.error('Alert fetch error:', err.message);
-    alertsFailed = true;
-    statusDot.className = 'dot error';
-    statusText.textContent = 'Alert Error';
-    showInfo('⚠ Alerts Unavailable', `Could not fetch alerts: ${err.message}. Proxies may be down.`, 'block');
-    checkFinalState();
-  }
+  }).catch(err => {
+    console.error('Fetch error:', err);
+    statusText.textContent = 'Error';
+    document.getElementById('loading').querySelector('.spinner').parentElement.innerHTML = '<p style="color:#e94560;">Failed to load alerts. Please try again later.</p>';
+  });
 }
 
 function renderAlerts(alerts) {
   const alertItemsDiv = document.getElementById('alert-items');
   alertItemsDiv.innerHTML = '';
+
   document.getElementById('alert-count').textContent = alerts.length + ' Active';
 
-  alerts.forEach((feature) => {
-    const props = feature.properties || {};
-    const title = params.severity || props.severity || 'Unknown';
-    const desc = props.description || props.event || '';
-    const eventType = props.event || 'Alert';
-    const updated = params.sent || '';
-    const url = params.links?.find(l => l.rel === 'alternate')?.href || '';
+  alerts.forEach((alert, idx) => {
+    const props = alert.properties;
+    const title = props.title || 'Alert';
+    const desc = props.description || '';
     
-    // Extract counties from affected zones
-    const affectedZones = params.affectedZones || [];
-    let counties = affectedZones
-      .map(z => ZONE_NAMES[z.replace('OHZ', 'OHZ')])
-      .filter(Boolean);
-    if (counties.length === 0) {
-      // Try to extract from event description
-      for (const [zone, name] of Object.entries(ZONE_NAMES)) {
-        if (title.includes(name)) {
-          counties = [name];
-          break;
-        }
-      }
-    }
-    if (counties.length === 0) counties = ['Multiple Counties'];
-
+    // Extract severity from title or description
+    let severity = 'Unknown';
+    if (title.includes('Warning')) severity = 'Warning';
+    else if (title.includes('Watch')) severity = 'Watch';
+    else if (title.includes('Advisory')) severity = 'Advisory';
+    
     const sevClass = (() => {
-      const s = (title || '').toLowerCase();
-      if (s.includes('extreme')) return 'severity-extreme';
-      if (s.includes('severe')) return 'severity-severe';
-      if (s.includes('warning')) return 'severity-extreme';
-      if (s.includes('watch')) return 'type-watch';
-      if (s.includes('advisory')) return 'severity-moderate';
-      if (s.includes('minor')) return 'severity-minor';
-      return 'severity-moderate';
+      if (severity.includes('Warning')) return 'severity-extreme';
+      if (severity.includes('Watch')) return 'type-watch';
+      if (severity.includes('Advisory')) return 'severity-moderate';
+      return 'severity-minor';
     })();
 
     const item = document.createElement('div');
     item.className = `alert-item ${sevClass}`;
-    const displayDesc = desc.replace(/<[^>]*>/g, '').substring(0, 140);
     item.innerHTML = `
-      <div class="alert-type">${eventType} — ${title}</div>
-      <div class="alert-desc">${displayDesc}${desc.length > 140 ? '...' : ''}</div>
-      <div class="alert-county">${counties.join(', ')}</div>
+      <div class="alert-type">${title}</div>
+      <div class="alert-desc">${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}</div>
     `;
-    
-    if (url) {
-      item.addEventListener('click', () => window.open(url, '_blank'));
+    if (props.url) {
+      item.addEventListener('click', () => window.open(props.url, '_blank'));
     }
     alertItemsDiv.appendChild(item);
   });
 
   document.getElementById('alert-list').style.display = alerts.length > 0 ? 'block' : 'none';
-  
-  if (alerts.length > 0) {
-    hideInfo();
-    document.getElementById('loading').style.display = 'none';
-  }
+  document.getElementById('loading').style.display = 'none';
 }
 
-// ==================== METAR / WEATHER ====================
-async function fetchMetarForAirport(code) {
-  const url = `https://aviationweather.gov/api/data/metar?ids=${code}&format=json`;
-  const data = await fetchWithProxy(url);
-  
-  if (!data || !Array.isArray(data) || data.length === 0) {
-    return null;
-  }
-  return data[0];
+// Helper to fetch observation for a specific city
+function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
+  fetchWithProxy(pointUrl)
+    .then(pointData => {
+      const forecastUrl = pointData.properties.forecastHourly;
+      const obsStationsUrl = pointData.properties.observationStations;
+      
+      fetchWithProxy(forecastUrl)
+        .then(forecastData => {
+          const periods = forecastData.properties.periods;
+          if (periods && periods.length > 0) {
+            const current = periods[0];
+            document.getElementById(tempElId).textContent = current.temperature + '°F';
+            document.getElementById(condElId).textContent = current.shortForecast || '';
+          }
+        }).catch(() => {});
+
+      fetchWithProxy(obsStationsUrl)
+        .then(obsData => {
+          if (obsData.features && obsData.features.length > 0) {
+            const obsUrl = obsData.features[0].id + '/observations/latest';
+            fetchWithProxy(obsUrl)
+              .then(obs => {
+                if (obs && obs.properties) {
+                  const p = obs.properties;
+                  if (p.windSpeed) document.getElementById(windElId).textContent = 'Wind: ' + p.windSpeed.value + ' ' + p.windSpeed.units;
+                  if (p.relativeHumidity) document.getElementById(humElId).textContent = 'Hum: ' + p.relativeHumidity.value + '%';
+                }
+              }).catch(() => {});
+          }
+        }).catch(() => {});
+    }).catch(() => {});
 }
 
-function parseMetarToUI(metar, config) {
-  if (!metar) {
-    document.getElementById(config.tempEl).textContent = '--°F';
-    document.getElementById(config.condEl).textContent = 'No data';
-    document.getElementById(config.windEl).textContent = 'Wind: --';
-    document.getElementById(config.flightCatEl).innerHTML = '';
-    return;
-  }
-  
-  // Temperature
-  const temp = metar.temperature;
-  document.getElementById(config.tempEl).textContent = temp !== null && temp !== undefined ? temp + '°F' : '--°F';
-  
-  // Flight category
-  const flightCat = metar.fltCat || '';
-  const flightCatEl = document.getElementById(config.flightCatEl);
-  if (flightCat && ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(flightCat)) {
-    flightCatEl.innerHTML = `<span class="flight-cat ${flightCat.toLowerCase()}">${flightCat}</span>`;
-  } else {
-    flightCatEl.innerHTML = '';
-  }
-  
-  // Raw observation
-  const rawOb = metar.rawOb || '';
-  if (rawOb) {
-    document.getElementById(config.condEl).textContent = rawOb.substring(0, 70) + (rawOb.length > 70 ? '...' : '');
-  } else {
-    document.getElementById(config.condEl).textContent = 'METAR received';
-  }
-  
-  // Wind
-  const windSpeed = metar.windSpeed;
-  const windDir = metar.windDir;
-  if (windSpeed !== null && windSpeed !== undefined) {
-    const unit = windSpeed.units || 'KT';
-    document.getElementById(config.windEl).textContent = `Wind: ${windDir?.value || '?'}°/${windSpeed.value}${unit}`;
-  }
-  
-  // Visibility
-  const vis = metar.visibility;
-  if (vis !== null && vis !== undefined) {
-    const unit = vis.units || 'SM';
-    document.getElementById(config.condEl).textContent += ` | Vis: ${vis.value}${unit}`;
-  }
+function fetchCurrentConditions() {
+  updateCityConditions(CINCINNATI_POINT, 'cincy-temp', 'cincy-conditions', 'cincy-wind', 'cincy-humidity');
+  updateCityConditions(DAYTON_POINT, 'dayton-temp', 'dayton-conditions', 'dayton-wind', 'dayton-humidity');
 }
 
-async function fetchAllMetars() {
-  const airports = [
-    { code: 'KCVG', tempEl: 'cincy-temp', condEl: 'cincy-conditions', windEl: 'cincy-wind', flightCatEl: 'cincy-flight-cat' },
-    { code: 'KDAY', tempEl: 'dayton-temp', condEl: 'dayton-conditions', windEl: 'dayton-wind', flightCatEl: 'dayton-flight-cat' }
-  ];
-  
-  let anyFailed = true;
-  
-  for (const airport of airports) {
-    try {
-      const metar = await fetchMetarForAirport(airport.code);
-      if (metar) {
-        parseMetarToUI(metar, airport);
-        anyFailed = false;
-      }
-    } catch (err) {
-      console.error(`METAR fetch failed for ${airport.code}:`, err.message);
-      parseMetarToUI(null, airport);
-    }
-  }
-  
-  metarFailed = anyFailed;
-  checkFinalState();
-}
-
-// ==================== INFO PANEL ====================
-function showInfo(title, message, displayStyle) {
-  const panel = document.getElementById('info-panel');
-  document.getElementById('info-title').textContent = title;
-  document.getElementById('info-message').textContent = message;
-  panel.className = displayStyle;
-}
-
-function hideInfo() {
-  document.getElementById('info-panel').className = 'hidden';
-}
-
-function checkFinalState() {
-  const loading = document.getElementById('loading');
-  loading.style.display = 'none';
-  
-  if (alertsFailed && metarFailed) {
-    showInfo(
-      '⚠ All Data Sources Unavailable',
-      'Both alerts and weather data failed to load. This is likely due to CORS proxy unavailability. Try refreshing in a moment.',
-      'block'
-    );
-  } else if (alertsFailed && !metarFailed) {
-    showInfo(
-      '⚠ Alerts Unavailable',
-      'Weather data is loading. Unable to fetch NWS alerts — proxy may be down.',
-      'block'
-    );
-  } else if (!alertsFailed && metarFailed) {
-    showInfo(
-      '⚠ Weather Data Unavailable',
-      'Alerts are loading. Unable to fetch airport weather — proxy may be down.',
-      'block'
-    );
-  }
-}
-
-window.retryFetch = function() {
-  hideInfo();
-  fetchAlerts();
-  fetchAllMetars();
-};
-
-// ==================== INIT ====================
+// Initialize
 initMap();
 fetchAlerts();
-fetchAllMetars();
+fetchCurrentConditions();
 
+// Refresh every 60 seconds for alerts, 5 minutes for conditions
 setInterval(fetchAlerts, 60000);
-setInterval(fetchAllMetars, 300000);
+setInterval(fetchCurrentConditions, 300000);
 </script>
 </body>
 </html>
