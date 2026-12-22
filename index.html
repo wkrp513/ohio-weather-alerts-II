@@ -18,7 +18,6 @@
   #last-update { font-size: 0.75rem; color: #888; }
   #alert-count { font-size: 0.85rem; color: #e94560; font-weight: bold; }
   
-  /* Current Conditions Panel */
   #current-conditions {
     background: #0f3460;
     padding: 10px 20px;
@@ -45,6 +44,11 @@
   .city-details span { margin-right: 10px; }
   .wind { color: #00b0ff; }
   .humidity { color: #a0e0ff; }
+  .flight-cat { font-weight: bold; padding: 1px 6px; border-radius: 3px; font-size: 0.75rem; }
+  .flight-cat.vfr { color: #00e676; }
+  .flight-cat.mvfr { color: #ffd600; }
+  .flight-cat.ifr { color: #ff6d00; }
+  .flight-cat.lifr { color: #ff1744; }
   
   #map { height: calc(100vh - 110px); width: 100%; }
   #alert-list { max-height: 200px; overflow-y: auto; padding: 10px 15px; background: #16213e; border-top: 2px solid #0f3460; }
@@ -70,6 +74,9 @@
   #no-alerts { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 999; }
   #no-alerts h2 { color: #00e676; font-size: 1.5rem; }
   #no-alerts p { color: #888; font-size: 0.9rem; margin-top: 8px; }
+  #no-metar { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 999; }
+  #no-metar h2 { color: #ffd600; font-size: 1.2rem; }
+  #no-metar p { color: #888; font-size: 0.85rem; margin-top: 8px; }
   @media (max-width: 600px) {
     #header h1 { font-size: 0.95rem; }
     #alert-list { max-height: 150px; }
@@ -109,6 +116,11 @@
   <p>All clear for your monitored counties.</p>
 </div>
 
+<div id="no-metar" style="display:none;">
+  <h2>⚠ No METAR Data</h2>
+  <p>Unable to retrieve airport weather. Proxies may be unavailable.</p>
+</div>
+
 <div id="header">
   <div id="header-top">
     <h1>⚠ Ohio Alert Monitor</h1>
@@ -121,7 +133,7 @@
   
   <!-- Current Conditions -->
   <div id="current-conditions">
-    <!-- Cincinnati -->
+    <!-- Cincinnati - KLUK -->
     <div class="city-conditions">
       <span class="city-name">Cincinnati (KLUK)</span>
       <span class="city-temp" id="cincy-temp">--°F</span>
@@ -129,10 +141,11 @@
         <span id="cincy-conditions">Loading...</span>
         <span class="wind" id="cincy-wind">Wind: --</span>
         <span class="humidity" id="cincy-humidity">Hum: --%</span>
+        <span id="cincy-flight-cat"></span>
       </div>
     </div>
     
-    <!-- Dayton -->
+    <!-- Dayton - KMGY -->
     <div class="city-conditions">
       <span class="city-name">Dayton (KMGY)</span>
       <span class="city-temp" id="dayton-temp">--°F</span>
@@ -140,6 +153,7 @@
         <span id="dayton-conditions">Loading...</span>
         <span class="wind" id="dayton-wind">Wind: --</span>
         <span class="humidity" id="dayton-humidity">Hum: --%</span>
+        <span id="dayton-flight-cat"></span>
       </div>
     </div>
   </div>
@@ -183,18 +197,20 @@ const SEVERITY_COLORS = {
   'Minor': '#00b0ff'
 };
 
-// Coordinates for NWS point lookup
-const CINCINNATI_POINT = 'https://api.weather.gov/points/39.048,-84.667'; // Near KLUK
-const DAYTON_POINT = 'https://api.weather.gov/points/39.900,-84.170';    // Near KMGY
+// Airport codes for METAR data
+const AIRPORTS = [
+  { code: 'KLUK', name: 'Cincinnati (Lunken)', tempEl: 'cincy-temp', condEl: 'cincy-conditions', windEl: 'cincy-wind', humEl: 'cincy-humidity', flightCatEl: 'cincy-flight-cat' },
+  { code: 'KMGY', name: 'Dayton (Morrow Co)', tempEl: 'dayton-temp', condEl: 'dayton-conditions', windEl: 'dayton-wind', humEl: 'dayton-humidity', flightCatEl: 'dayton-flight-cat' }
+];
 
 let map;
-let layerGroup;
 let radarLayer;
 let satLayer;
 let radarVisible = false;
 let satVisible = false;
 let allAlerts = [];
 
+// ==================== MAP ====================
 function initMap() {
   map = L.map('map', {
     zoomControl: true,
@@ -206,15 +222,11 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
-  layerGroup = L.layerGroup().addTo(map);
-
-  // NEXRAD radar overlay — KIND (Indianapolis, IN)
   radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png', {
     opacity: 0.6,
     zIndex: 500
   });
 
-  // Satellite layer — NOAA GOES-East
   satLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png', {
     opacity: 0.7,
     zIndex: 499
@@ -222,73 +234,145 @@ function initMap() {
 
   map.setView([39.5, -83.8], 8);
 
-  // Radar toggle
-  const radarBtn = document.getElementById('radar-toggle');
-  radarBtn.addEventListener('click', () => {
+  document.getElementById('radar-toggle').addEventListener('click', () => {
     radarVisible = !radarVisible;
-    if (radarVisible) {
-      radarLayer.addTo(map);
-      radarBtn.classList.add('active');
-      radarBtn.textContent = '📡 Radar ON';
-    } else {
-      map.removeLayer(radarLayer);
-      radarBtn.classList.remove('active');
-      radarBtn.textContent = '📡 Radar';
-    }
+    if (radarVisible) { radarLayer.addTo(map); document.getElementById('radar-toggle').classList.add('active'); document.getElementById('radar-toggle').textContent = '📡 Radar ON'; }
+    else { map.removeLayer(radarLayer); document.getElementById('radar-toggle').classList.remove('active'); document.getElementById('radar-toggle').textContent = '📡 Radar'; }
   });
 
-  // Satellite toggle
-  const satBtn = document.getElementById('sat-toggle');
-  satBtn.addEventListener('click', () => {
+  document.getElementById('sat-toggle').addEventListener('click', () => {
     satVisible = !satVisible;
-    if (satVisible) {
-      satLayer.addTo(map);
-      satBtn.classList.add('active');
-      satBtn.textContent = '🛰️ Satellite ON';
-    } else {
-      map.removeLayer(satLayer);
-      satBtn.classList.remove('active');
-      satBtn.textContent = '🛰️ Satellite';
-    }
+    if (satVisible) { satLayer.addTo(map); document.getElementById('sat-toggle').classList.add('active'); document.getElementById('sat-toggle').textContent = '🛰️ Satellite ON'; }
+    else { map.removeLayer(satLayer); document.getElementById('sat-toggle').classList.remove('active'); document.getElementById('sat-toggle').textContent = '🛰️ Satellite'; }
   });
 }
 
-function getSeverityColor(alert) {
-  const sev = (alert.properties.severity || '').toLowerCase();
-  if (sev.includes('extreme')) return SEVERITY_COLORS['Extreme'];
-  if (sev.includes('severe')) return SEVERITY_COLORS['Severe'];
-  if (sev.includes('moderate')) return SEVERITY_COLORS['Moderate'];
-  if (sev.includes('minor')) return SEVERITY_COLORS['Minor'];
-  return '#555';
-}
-
-// Robust proxy function with multiple fallbacks
-async function fetchWithProxy(url) {
+// ==================== PROXY (robust) ====================
+async function fetchWithProxy(url, retries = 2) {
   const proxies = [
     'https://api.allorigins.win/raw?url=',
     'https://api.allorigins.com/raw?url=',
     'https://corsproxy.io/?'
   ];
 
-  for (const proxy of proxies) {
-    try {
-      const response = await fetch(proxy + encodeURIComponent(url));
-      if (!response.ok) continue;
-      const text = await response.text();
-      if (!text || text.trim().startsWith('<')) {
-        console.warn(`Proxy ${proxy} returned HTML for ${url}. Trying next...`);
-        continue;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    for (const proxy of proxies) {
+      try {
+        const fullUrl = proxy + encodeURIComponent(url);
+        const response = await fetch(fullUrl, { signal: AbortSignal.timeout(8000) });
+        if (!response.ok) continue;
+        const text = await response.text();
+        if (!text || text.trim().length < 10) continue;
+        if (text.trim().startsWith('<')) {
+          console.warn(`Proxy ${proxy} returned HTML for ${url}`);
+          continue;
+        }
+        return JSON.parse(text);
+      } catch (err) {
+        if (attempt === retries) continue;
+        await new Promise(r => setTimeout(r, 1000 * attempt));
       }
-      return JSON.parse(text);
-    } catch (err) {
-      console.warn(`Proxy ${proxy} failed for ${url}:`, err.message);
-      continue;
     }
   }
-  throw new Error(`All proxies failed for ${url}`);
+  throw new Error(`All proxies exhausted for ${url}`);
 }
 
-// Parse RSS Atom feed to find alerts
+// ==================== METAR / AVIATION WEATHER ====================
+async function fetchMetarForAirport(airport) {
+  // AviationWeather.gov endpoint for METARs — returns JSON with decoded data
+  // https://aviationweather.gov/api/data/metar?ids=KLUK,KMGY&format=json
+  const url = `https://aviationweather.gov/api/data/metar?ids=${airport.code}&format=json`;
+  const data = await fetchWithProxy(url);
+  
+  if (!data || !Array.isArray(data) || data.length === 0) {
+    // Check for 204 (no data) or empty response
+    return null;
+  }
+  
+  return data[0];
+}
+
+function parseMetarToUI(metar, airport) {
+  if (!metar) return;
+  
+  // Temperature
+  const temp = metar.temperature ? metar.temperature : null;
+  if (temp !== null && temp !== undefined) {
+    document.getElementById(airport.tempEl).textContent = temp + '°F';
+  } else {
+    document.getElementById(airport.tempEl).textContent = '--°F';
+  }
+  
+  // Conditions / flight category
+  const flightCat = metar.fltCat || 'N/A';
+  const flightCatEl = document.getElementById(airport.flightCatEl);
+  
+  if (flightCat !== 'N/A' && flightCat !== '') {
+    flightCatEl.innerHTML = `<span class="flight-cat ${flightCat.toLowerCase()}">${flightCat}</span>`;
+  } else {
+    flightCatEl.innerHTML = '';
+  }
+  
+  // Short description from raw or decoded
+  const rawOb = metar.rawOb || '';
+  if (rawOb) {
+    document.getElementById(airport.condEl).textContent = rawOb.substring(0, 60) + (rawOb.length > 60 ? '...' : '');
+  }
+  
+  // Wind
+  const windSpeed = metar.windSpeed ? metar.windSpeed.value : null;
+  const windDir = metar.windDir ? metar.windDir.value : null;
+  if (windSpeed !== null) {
+    document.getElementById(airport.windEl).textContent = `Wind: ${windDir || '?'}°/${windSpeed}${metar.windSpeed?.units || 'KT'}`;
+  }
+  
+  // Visibility
+  const vis = metar.visibility ? metar.visibility.value : null;
+  if (vis !== null) {
+    // Append to conditions
+    const condEl = document.getElementById(airport.condEl);
+    condEl.textContent += ` | Vis: ${vis}${metar.visibility?.units || 'SM'}`;
+  }
+  
+  // If we can't get humidity from METAR (they don't always include it), 
+  // try to parse from raw observation for relative humidity
+  const raw = metar.rawOb || '';
+  if (raw.includes('RH')) {
+    const rhMatch = raw.match(/RH (\d+)/);
+    if (rhMatch) {
+      document.getElementById(airport.humEl).textContent = `Hum: ${rhMatch[1]}%`;
+    }
+  }
+}
+
+async function fetchAllMetars() {
+  document.getElementById('no-metar').style.display = 'none';
+  
+  // Use the new API endpoint: /api/data/metar
+  const allPromises = AIRPORTS.map(async (airport) => {
+    try {
+      const metar = await fetchMetarForAirport(airport);
+      parseMetarToUI(metar, airport);
+    } catch (err) {
+      console.error(`METAR fetch failed for ${airport.code}:`, err.message);
+      // Reset UI
+      document.getElementById(airport.tempEl).textContent = '--°F';
+      document.getElementById(airport.condEl).textContent = 'METAR unavailable';
+      document.getElementById(airport.windEl).textContent = 'Wind: --';
+      document.getElementById(airport.humEl).textContent = 'Hum: --%';
+    }
+  });
+  
+  await Promise.all(allPromises);
+  
+  // Check if all airports failed
+  const allFailed = AIRPORTS.every(a => document.getElementById(a.tempEl).textContent === '--°F');
+  if (allFailed && AIRPORTS.every(a => document.getElementById(a.condEl).textContent === 'METAR unavailable')) {
+    document.getElementById('no-metar').style.display = 'block';
+  }
+}
+
+// ==================== ALERTS (NWS RSS) ====================
 function parseRssAlerts(xmlText) {
   const parser = new DOMParser();
   const xmlDoc = parser.parseFromString(xmlText, "text/xml");
@@ -300,21 +384,19 @@ function parseRssAlerts(xmlText) {
     const title = entry.getElementsByTagName("title")[0]?.textContent || "";
     const desc = entry.getElementsByTagName("summary")[0]?.textContent || entry.getElementsByTagName("content")[0]?.textContent || "";
     const updated = entry.getElementsByTagName("updated")[0]?.textContent || "";
-    
-    // Try to find geometry in the link
     const link = entry.getElementsByTagName("link")[0]?.getAttribute("href") || "";
     
-    // NWS RSS doesn't have geometry directly, we need to fetch the detail page for geometry
-    // But for now, we'll just show the text alerts. 
-    // To get geometry, we'd need to fetch the JSON for each alert URL, which is too slow for many alerts.
-    // Instead, we'll just show a list.
+    // Try to extract category and severity
+    const category = entry.getElementsByTagName("category")[0]?.getAttribute("name") || "";
     
     alerts.push({
       properties: {
         title: title,
         description: desc,
         updated: updated,
-        url: link
+        url: link,
+        category: category,
+        severity: category // NWS RSS uses category="Severe", etc.
       }
     });
   }
@@ -328,12 +410,11 @@ function fetchAlerts() {
   statusDot.className = 'dot';
   statusText.textContent = 'Checking...';
 
-  // Use RSS feeds instead of JSON API
   const rssPromises = ZONES.map(zone =>
     fetchWithProxy(`https://api.weather.gov/alerts/active.atom?zone=${zone}`)
       .then(xmlText => parseRssAlerts(xmlText))
       .catch(err => {
-        console.error(`Failed to fetch RSS for zone ${zone}:`, err);
+        console.error(`Failed to fetch RSS for zone ${zone}:`, err.message);
         return [];
       })
   );
@@ -357,40 +438,52 @@ function fetchAlerts() {
   }).catch(err => {
     console.error('Fetch error:', err);
     statusText.textContent = 'Error';
-    document.getElementById('loading').querySelector('.spinner').parentElement.innerHTML = '<p style="color:#e94560;">Failed to load alerts. Please try again later.</p>';
+    document.getElementById('loading').querySelector('.spinner').parentElement.innerHTML = '<p style="color:#e94560;">Failed to load alerts.</p>';
   });
 }
 
 function renderAlerts(alerts) {
   const alertItemsDiv = document.getElementById('alert-items');
   alertItemsDiv.innerHTML = '';
-
   document.getElementById('alert-count').textContent = alerts.length + ' Active';
 
-  alerts.forEach((alert, idx) => {
+  alerts.forEach((alert) => {
     const props = alert.properties;
     const title = props.title || 'Alert';
     const desc = props.description || '';
     
-    // Extract severity from title or description
     let severity = 'Unknown';
     if (title.includes('Warning')) severity = 'Warning';
     else if (title.includes('Watch')) severity = 'Watch';
     else if (title.includes('Advisory')) severity = 'Advisory';
+    else if (props.category) severity = props.category;
     
     const sevClass = (() => {
-      if (severity.includes('Warning')) return 'severity-extreme';
+      if (severity.includes('Warning') || severity.includes('Extreme')) return 'severity-extreme';
       if (severity.includes('Watch')) return 'type-watch';
-      if (severity.includes('Advisory')) return 'severity-moderate';
-      return 'severity-minor';
+      if (severity.includes('Advisory') || severity.includes('Moderate')) return 'severity-moderate';
+      if (severity.includes('Minor')) return 'severity-minor';
+      return 'severity-moderate';
     })();
 
     const item = document.createElement('div');
     item.className = `alert-item ${sevClass}`;
+    
+    // Try to find county from title
+    let county = '';
+    for (const [zone, name] of Object.entries(COUNTY_NAMES)) {
+      if (title.includes(name) || title.includes(zone)) {
+        county = name;
+        break;
+      }
+    }
+    
     item.innerHTML = `
       <div class="alert-type">${title}</div>
       <div class="alert-desc">${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}</div>
+      ${county ? `<div class="alert-county">${county}</div>` : ''}
     `;
+    
     if (props.url) {
       item.addEventListener('click', () => window.open(props.url, '_blank'));
     }
@@ -401,53 +494,13 @@ function renderAlerts(alerts) {
   document.getElementById('loading').style.display = 'none';
 }
 
-// Helper to fetch observation for a specific city
-function updateCityConditions(pointUrl, tempElId, condElId, windElId, humElId) {
-  fetchWithProxy(pointUrl)
-    .then(pointData => {
-      const forecastUrl = pointData.properties.forecastHourly;
-      const obsStationsUrl = pointData.properties.observationStations;
-      
-      fetchWithProxy(forecastUrl)
-        .then(forecastData => {
-          const periods = forecastData.properties.periods;
-          if (periods && periods.length > 0) {
-            const current = periods[0];
-            document.getElementById(tempElId).textContent = current.temperature + '°F';
-            document.getElementById(condElId).textContent = current.shortForecast || '';
-          }
-        }).catch(() => {});
-
-      fetchWithProxy(obsStationsUrl)
-        .then(obsData => {
-          if (obsData.features && obsData.features.length > 0) {
-            const obsUrl = obsData.features[0].id + '/observations/latest';
-            fetchWithProxy(obsUrl)
-              .then(obs => {
-                if (obs && obs.properties) {
-                  const p = obs.properties;
-                  if (p.windSpeed) document.getElementById(windElId).textContent = 'Wind: ' + p.windSpeed.value + ' ' + p.windSpeed.units;
-                  if (p.relativeHumidity) document.getElementById(humElId).textContent = 'Hum: ' + p.relativeHumidity.value + '%';
-                }
-              }).catch(() => {});
-          }
-        }).catch(() => {});
-    }).catch(() => {});
-}
-
-function fetchCurrentConditions() {
-  updateCityConditions(CINCINNATI_POINT, 'cincy-temp', 'cincy-conditions', 'cincy-wind', 'cincy-humidity');
-  updateCityConditions(DAYTON_POINT, 'dayton-temp', 'dayton-conditions', 'dayton-wind', 'dayton-humidity');
-}
-
-// Initialize
+// ==================== INIT ====================
 initMap();
 fetchAlerts();
-fetchCurrentConditions();
+fetchAllMetars();
 
-// Refresh every 60 seconds for alerts, 5 minutes for conditions
 setInterval(fetchAlerts, 60000);
-setInterval(fetchCurrentConditions, 300000);
+setInterval(fetchAllMetars, 300000);
 </script>
 </body>
 </html>
