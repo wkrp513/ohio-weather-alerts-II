@@ -60,10 +60,10 @@
 
   #map { height: calc(100vh - 105px); width: 100%; }
 
-  /* Layer controls — on the map, not overlapping header */
+  /* Layer controls — on the map, below header on desktop */
   #layer-controls {
     position: absolute;
-    top: 10px; right: 10px;
+    top: 8px; right: 10px;
     z-index: 1000;
     display: flex; flex-direction: column; gap: 5px;
   }
@@ -84,7 +84,7 @@
   /* No-alerts box — below radar/sat */
   #no-alerts-box {
     position: absolute;
-    top: 95px; right: 10px;
+    top: 88px; right: 10px;
     z-index: 1000;
     background: #0f3460;
     border: 1px solid #16213e;
@@ -132,8 +132,8 @@
     .weather-panel .temp { font-size: 0.95rem; min-width: 35px; }
     .weather-panel .info { font-size: 0.55rem; }
     #map { height: calc(100vh - 90px); }
-    #no-alerts-box { top: 75px; right: 5px; max-width: 160px; padding: 6px 10px; }
-    #layer-controls { top: 5px; right: 5px; gap: 4px; }
+    #no-alerts-box { top: 72px; right: 5px; max-width: 160px; padding: 6px 10px; }
+    #layer-controls { top: 4px; right: 5px; gap: 4px; }
     .layer-btn { padding: 5px 10px; font-size: 0.65rem; }
     #alert-list { max-height: 120px; }
   }
@@ -241,33 +241,24 @@ function initMap() {
 
   layerGroup = L.layerGroup().addTo(map);
 
-  // NEXRAD radar
+  // === NEXRAD RADAR — original working URL (IEM Mercator tiles) ===
+  // Uses the nexrad-n0q-900913 Mercator tile format (same as original)
   radarLayer = L.tileLayer(
-    'https://mesonet.agron.iastate.edu/cache/nexrad/n0q-{time}.png?token=getmap',
+    'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png',
     {
       opacity: 0.55,
       zIndex: 500,
-      tileSize: 512,
-      zoomOffset: 0,
-      minZoom: 1,
-      maxZoom: 16,
-      detectRetina: true,
-      subdomains: 'abc'
+      attribution: 'Radar: <a href="https://mesonet.agron.iastate.edu/">IEM</a>'
     }
   );
 
-  // Satellite
+  // === Satellite — original working URL (IEM GOES visible) ===
   satLayer = L.tileLayer(
-    'https://mesonet.agron.iastate.edu/cache/goes/conus_vis_{time}.png?token=getmap',
+    'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png',
     {
       opacity: 0.6,
       zIndex: 499,
-      tileSize: 512,
-      zoomOffset: 0,
-      minZoom: 0,
-      maxZoom: 16,
-      detectRetina: true,
-      subdomains: 'abc'
+      attribution: 'Satellite: <a href="https://mesonet.agron.iastate.edu/">IEM</a>'
     }
   );
 
@@ -487,22 +478,25 @@ function renderAlerts(alerts) {
   document.getElementById('loading').style.display = 'none';
 }
 
-// === WEATHER: convert NWS units to US Customary (F, MPH) ===
+// === WEATHER: Unit conversions ===
+// NWS API uses single-letter unit codes: "F", "C", "K"
 function convertTempF(value, units) {
-  if (!value) return null;
-  if (units === 'F' || units === 'degF') return Math.round(value);
-  if (units === 'C' || units === 'degC') return Math.round((value * 9/5) + 32);
-  if (units === 'K') return Math.round(((value - 273.15) * 9/5) + 32);
-  return Math.round(value);
+  if (value === null || value === undefined) return null;
+  if (units === 'F') return Math.round(value);
+  if (units === 'C') return Math.round((value * 9 / 5) + 32);
+  if (units === 'K') return Math.round(((value - 273.15) * 9 / 5) + 32);
+  // Unknown unit — assume Celsius (NWS sometimes returns "degC")
+  // Try to detect by value: if value > 50, likely Fahrenheit
+  if (value > 50) return Math.round(value);
+  return Math.round((value * 9 / 5) + 32);
 }
 
 function convertWindMph(value, units) {
-  if (!value) return null;
-  if (units === 'mph' || units === 'mile/hour') return Math.round(value);
+  if (value === null || value === undefined) return null;
+  if (units === 'mph' || units === 'mi/h') return Math.round(value);
   if (units === 'km/h' || units === 'kilometer/hour') return Math.round(value * 0.621371);
   if (units === 'm/s' || units === 'meter/second') return Math.round(value * 2.23694);
-  if (units === 'kt' || units === 'knot') return Math.round(value * 1.15078);
-  if (units === 'mi/h') return Math.round(value);
+  if (units === 'kt' || units === 'knot' || units === 'kn') return Math.round(value * 1.15078);
   return Math.round(value);
 }
 
@@ -532,6 +526,9 @@ function fetchWeatherForStation(key) {
       return;
     }
 
+    // Log the temperatureUnit from the points response for debugging
+    console.log('[' + station.name + '] temperatureUnit:', pointData.properties.temperatureUnit);
+
     const forecastUrl = pointData.properties.forecastHourly;
     if (!forecastUrl) return;
 
@@ -544,6 +541,7 @@ function fetchWeatherForStation(key) {
       const periods = forecastData.properties.periods;
       if (periods.length > 0) {
         const current = periods[0];
+        console.log('[' + station.name + '] Forecast temp:', current.temperature, 'unit:', current.temperatureUnit);
         if (tempEl) {
           tempEl.textContent = convertTempF(current.temperature, current.temperatureUnit) + '°F';
         }
@@ -568,8 +566,9 @@ function fetchWeatherForStation(key) {
 
           const p = obs.properties;
 
-          // Temperature from observation (override forecast)
+          // Temperature from observation (overrides forecast)
           if (p.temperature && p.temperature.value !== null) {
+            console.log('[' + station.name + '] Obs temp:', p.temperature.value, 'unit:', p.temperature.units);
             if (tempEl) {
               tempEl.textContent = convertTempF(p.temperature.value, p.temperature.units) + '°F';
             }
@@ -578,7 +577,10 @@ function fetchWeatherForStation(key) {
           // Wind speed — convert to MPH
           if (p.windSpeed && p.windSpeed.value !== null) {
             const mph = convertWindMph(p.windSpeed.value, p.windSpeed.units);
-            if (windEl) windEl.textContent = 'Wind: ' + mph + ' mph';
+            console.log('[' + station.name + '] Wind:', p.windSpeed.value, p.windSpeed.units, '=>', mph, 'mph');
+            if (windEl) {
+              windEl.textContent = 'Wind: ' + mph + ' mph';
+            }
           }
 
           // Wind direction
@@ -593,12 +595,6 @@ function fetchWeatherForStation(key) {
           if (p.relativeHumidity !== null && p.relativeHumidity !== undefined) {
             const hum = convertHumidity(p.relativeHumidity.value);
             if (humEl) humEl.textContent = 'Humidity: ' + hum + '%';
-          }
-
-          // Dew point
-          if (p.dewPoint && p.dewPoint.value !== null) {
-            const dp = convertTempF(p.dewPoint.value, p.dewPoint.units);
-            // We can add this if desired, but keeping it simple for now
           }
         }).catch(err => {
           console.warn('Failed to get latest obs for ' + key + ':', err.message);
