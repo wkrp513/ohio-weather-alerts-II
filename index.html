@@ -211,7 +211,7 @@
   <button class="layer-btn" id="sat-toggle" title="Toggle Satellite Imagery">🛰️ Satellite</button>
 </div>
 
-<!-- County Status Table — now shows all 6 Ohio counties -->
+<!-- County Status Table — now shows all 6 Ohio counties with (OH) -->
 <div id="county-status">
   <h3>County Status</h3>
   <table>
@@ -239,15 +239,8 @@ const ZONES = ['OHZ006','OHZ055','OHZ069','OHZ057','OHZ061','OHZ077'];
 const COUNTY_NAMES = {'OHZ006':'Ottawa','OHZ055':'Montgomery','OHZ069':'Warren','OHZ057':'Butler','OHZ061':'Hamilton','OHZ077':'Clermont'};
 const SEVERITY_COLORS = {'Extreme':'#ff1744','Severe':'#ff6d00','Moderate':'#ffd600','Minor':'#00b0ff'};
 
-// Ohio county boundary polygons to verify alerts are truly in Ohio
-const OHIO_COUNTY_BOUNDARIES = {
-  'OHZ006': [[41.7,-82.4],[41.7,-81.3],[41.4,-81.3],[41.4,-82.4],[41.7,-82.4]],
-  'OHZ055': [[39.8,-84.4],[39.8,-83.8],[39.5,-83.8],[39.5,-84.4],[39.8,-84.4]],
-  'OHZ069': [[39.4,-84.1],[39.4,-83.6],[39.1,-83.6],[39.1,-84.1],[39.4,-84.1]],
-  'OHZ057': [[39.5,-84.8],[39.5,-84.2],[39.1,-84.2],[39.1,-84.8],[39.5,-84.8]],
-  'OHZ061': [[39.2,-84.7],[39.2,-84.1],[38.9,-84.1],[38.9,-84.7],[39.2,-84.7]],
-  'OHZ077': [[39.1,-84.3],[39.1,-83.7],[38.7,-83.7],[38.7,-84.3],[39.1,-84.3]]
-};
+// Ohio county names for filtering alerts (lowercase for matching)
+const OHIO_COUNTY_KEYWORDS = ['ottawa', 'montgomery', 'warren', 'butler', 'hamilton', 'clermont'];
 
 let map, layerGroup, radarLayer, satLayer;
 let radarVisible = false, satVisible = false, allAlerts = [];
@@ -302,37 +295,10 @@ function getAlertZone(alert){
   return 'Unknown';
 }
 
-// Check if alert geometry overlaps with the Ohio county boundary
-function isInOhioCounty(alert, zoneCode) {
-  const boundary = OHIO_COUNTY_BOUNDARIES[zoneCode];
-  if (!boundary) return true; // no boundary defined, include it
-
-  const coords = alert.geometry?.coordinates?.[0];
-  if (!coords || coords.length < 3) return true; // no geometry, include it
-
-  // Simple point-in-polygon check: test if any alert vertex falls in the county boundary
-  for (let i = 0; i < coords.length; i++) {
-    if (coords[i][0] === undefined) continue; // GeoJSON is [lon, lat]
-    const alertLon = coords[i][0];
-    const alertLat = coords[i][1];
-    if (pointInPolygon(alertLon, alertLat, boundary)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-// Ray casting algorithm for point-in-polygon
-function pointInPolygon(x, y, polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i][0], yi = polygon[i][1];
-    const xj = polygon[j][0], yj = polygon[j][1];
-    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
+// Check if alert is for an Ohio county by looking at areaDesc
+function isOhioAlert(alert) {
+  const areaDesc = (alert.properties.areaDesc || '').toLowerCase();
+  return OHIO_COUNTY_KEYWORDS.some(keyword => areaDesc.includes(keyword));
 }
 
 // Updated fetch with multiple proxy fallbacks
@@ -406,13 +372,8 @@ function fetchAlerts(){
     safeFetch('https://api.weather.gov/alerts/active.json?zone='+zone)
       .then(data=>{
         if(!data||!data.features) return [];
-        // Filter to only alerts that are actually in Ohio county boundaries
-        return data.features.filter(alert => {
-          const zone = getAlertZone(alert);
-          // Only include if it's one of our monitored zones AND geometry is in Ohio
-          if (!COUNTY_NAMES[zone]) return false;
-          return isInOhioCounty(alert, zone);
-        });
+        // Filter to only alerts that are actually for Ohio counties
+        return data.features.filter(alert => isOhioAlert(alert));
       })
       .catch(err=>{
         console.warn('Zone '+zone+' failed:',err.message);
@@ -587,4 +548,33 @@ function fetchWeatherForStation(key){
           if(p.windDirection&&p.windDirection.value!==null){
             const dir=p.windDirection.value;
             const dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-            if(windEl) windEl.textContent
+            if(windEl) windEl.textContent+=' '+dirs[Math.round(dir/22.5)%16];
+          }
+          if(p.relativeHumidity!==null&&p.relativeHumidity!==undefined){
+            if(humEl) humEl.textContent='Humidity: '+convertHumidity(p.relativeHumidity.value)+'%';
+          }
+        });
+      });
+    });
+  });
+}
+
+function fetchCurrentConditions(){
+  fetchWeatherForStation('cvg');
+  fetchWeatherForStation('day');
+}
+
+document.getElementById('refresh-btn').addEventListener('click',()=>{
+  document.getElementById('loading').style.display='flex';
+  fetchAlerts();
+  fetchCurrentConditions();
+});
+
+initMap();
+fetchAlerts();
+fetchCurrentConditions();
+setInterval(fetchAlerts,60000);
+setInterval(fetchCurrentConditions,300000);
+</script>
+</body>
+</html>
