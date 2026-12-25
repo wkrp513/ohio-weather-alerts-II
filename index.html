@@ -98,6 +98,39 @@
   #no-alerts-box h3 { color: #00e676; font-size: 0.8rem; margin-bottom: 3px; }
   #no-alerts-box p { color: #aaa; font-size: 0.65rem; line-height: 1.3; }
 
+  #county-alert-status {
+    position: absolute;
+    top: 55px; right: 10px;
+    z-index: 1000;
+    background: #0f3460;
+    border: 1px solid #16213e;
+    border-radius: 6px;
+    padding: 8px 12px;
+    min-width: 200px;
+    display: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  #county-alert-status h3 { color: #e94560; font-size: 0.75rem; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+  #county-table { width: 100%; font-size: 0.65rem; }
+  #county-table .county-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid #16213e;
+  }
+  #county-table .county-row:last-child { border-bottom: none; }
+  #county-table .county-name { color: #ccc; }
+  #county-table .county-badge {
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-weight: bold;
+    font-size: 0.6rem;
+    color: white;
+  }
+  #county-table .county-badge.alert { background: #ff1744; }
+  #county-table .county-badge.clear { background: #00e676; }
+
   #alert-list { max-height: 160px; overflow-y: auto; padding: 8px 14px; background: #16213e; border-top: 2px solid #0f3460; }
   #alert-list h3 { font-size: 0.75rem; color: #e94560; margin-bottom: 5px; }
   .alert-item { background: #1a1a2e; border-left: 4px solid #555; padding: 6px 10px; margin-bottom: 4px; border-radius: 0 4px 4px 0; cursor: pointer; }
@@ -133,6 +166,7 @@
     .weather-panel .info { font-size: 0.55rem; }
     #map { height: calc(100vh - 90px); }
     #no-alerts-box { top: 72px; right: 5px; max-width: 160px; padding: 6px 10px; }
+    #county-alert-status { top: 42px; right: 5px; min-width: 170px; padding: 6px 10px; }
     #layer-controls { top: 4px; right: 5px; gap: 4px; }
     .layer-btn { padding: 5px 10px; font-size: 0.65rem; }
     #alert-list { max-height: 120px; }
@@ -185,6 +219,12 @@
 <div id="layer-controls">
   <button class="layer-btn" id="radar-toggle" title="Toggle NEXRAD Radar">📡 Radar</button>
   <button class="layer-btn" id="sat-toggle" title="Toggle Satellite Imagery">🛰️ Satellite</button>
+</div>
+
+<!-- NEW: County Status Table -->
+<div id="county-alert-status">
+  <h3>County Status</h3>
+  <div id="county-table"></div>
 </div>
 
 <div id="no-alerts-box">
@@ -242,7 +282,6 @@ function initMap() {
   layerGroup = L.layerGroup().addTo(map);
 
   // === NEXRAD RADAR — original working URL (IEM Mercator tiles) ===
-  // Uses the nexrad-n0q-900913 Mercator tile format (same as original)
   radarLayer = L.tileLayer(
     'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png',
     {
@@ -313,6 +352,40 @@ function getAlertZone(alert) {
   return 'Unknown';
 }
 
+// === NEW: Build a map of which zones have active alerts ===
+function buildCountyAlertMap() {
+  const map = {};
+  ZONES.forEach(zone => { map[zone] = false; });
+  allAlerts.forEach(alert => {
+    const zone = getAlertZone(alert);
+    if (map.hasOwnProperty(zone)) {
+      map[zone] = true;
+    }
+  });
+  return map;
+}
+
+// === NEW: Render the county status table ===
+function renderCountyTable() {
+  const countyMap = buildCountyAlertMap();
+  const container = document.getElementById('county-table');
+  container.innerHTML = '';
+
+  ZONES.forEach(zone => {
+    const name = COUNTY_NAMES[zone] || zone;
+    const hasAlert = countyMap[zone];
+    const row = document.createElement('div');
+    row.className = 'county-row';
+    row.innerHTML = `
+      <span class="county-name">${name}</span>
+      <span class="county-badge ${hasAlert ? 'alert' : 'clear'}">${hasAlert ? 'ALERT' : 'CLEAR'}</span>
+    `;
+    container.appendChild(row);
+  });
+
+  document.getElementById('county-alert-status').style.display = 'block';
+}
+
 async function safeFetch(url, useProxy = false) {
   if (!useProxy) {
     try {
@@ -365,6 +438,9 @@ function fetchAlerts() {
 
   Promise.all(promises).then(results => {
     allAlerts = results.flat().filter(Boolean);
+
+    // === NEW: Update county status table every fetch ===
+    renderCountyTable();
 
     if (allAlerts.length === 0) {
       document.getElementById('loading').style.display = 'none';
@@ -602,34 +678,3 @@ function fetchWeatherForStation(key) {
       }).catch(err => {
         console.warn('Failed to get obs stations for ' + key + ':', err.message);
       });
-    }).catch(err => {
-      console.warn('Failed to get forecast for ' + key + ':', err.message);
-      if (condEl) { condEl.textContent = 'Unavailable'; condEl.classList.remove('loading-text'); }
-    });
-  }).catch(err => {
-    console.warn('Failed to get point data for ' + key + ':', err.message);
-    if (condEl) { condEl.textContent = 'Unavailable'; condEl.classList.remove('loading-text'); }
-  });
-}
-
-function fetchCurrentConditions() {
-  fetchWeatherForStation('cvg');
-  fetchWeatherForStation('day');
-}
-
-document.getElementById('refresh-btn').addEventListener('click', () => {
-  document.getElementById('loading').style.display = 'flex';
-  fetchAlerts();
-  fetchCurrentConditions();
-});
-
-// Initialize
-initMap();
-fetchAlerts();
-fetchCurrentConditions();
-
-setInterval(fetchAlerts, 60000);
-setInterval(fetchCurrentConditions, 300000);
-</script>
-</body>
-</html>
