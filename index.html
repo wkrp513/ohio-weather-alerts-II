@@ -79,10 +79,10 @@
     border-color: #e94560;
   }
 
-  /* County Status Table */
+  /* County Status Table — MOVED DOWN to avoid covering satellite button */
   #county-status {
     position: absolute;
-    top: 55px; right: 10px;
+    top: 145px; right: 10px;
     z-index: 1000;
     background: #0f3460;
     border: 1px solid #16213e;
@@ -156,7 +156,7 @@
     .weather-panel .temp { font-size: 0.95rem; min-width: 35px; }
     .weather-panel .info { font-size: 0.55rem; }
     #map { height: calc(100vh - 90px); }
-    #county-status { top: 42px; right: 5px; min-width: 160px; padding: 6px 10px; }
+    #county-status { top: 125px; right: 5px; min-width: 160px; padding: 6px 10px; }
     #no-alerts-box { top: 72px; right: 5px; max-width: 160px; padding: 6px 10px; }
     #layer-controls { top: 4px; right: 5px; gap: 4px; }
     .layer-btn { padding: 5px 10px; font-size: 0.65rem; }
@@ -211,22 +211,22 @@
   <button class="layer-btn" id="sat-toggle" title="Toggle Satellite Imagery">🛰️ Satellite</button>
 </div>
 
-<!-- NEW: County Status Table -->
+<!-- County Status Table — now shows all 6 Ohio counties -->
 <div id="county-status">
   <h3>County Status</h3>
   <table>
-    <tr><td>Ottawa</td><td id="status-OHZ006">Checking...</td></tr>
-    <tr><td>Montgomery</td><td id="status-OHZ055">Checking...</td></tr>
-    <tr><td>Warren</td><td id="status-OHZ069">Checking...</td></tr>
-    <tr><td>Butler</td><td id="status-OHZ057">Checking...</td></tr>
-    <tr><td>Hamilton</td><td id="status-OHZ061">Checking...</td></tr>
-    <tr><td>Clermont</td><td id="status-OHZ077">Checking...</td></tr>
+    <tr><td>Ottawa (OH)</td><td id="status-OHZ006">Checking...</td></tr>
+    <tr><td>Montgomery (OH)</td><td id="status-OHZ055">Checking...</td></tr>
+    <tr><td>Warren (OH)</td><td id="status-OHZ069">Checking...</td></tr>
+    <tr><td>Butler (OH)</td><td id="status-OHZ057">Checking...</td></tr>
+    <tr><td>Hamilton (OH)</td><td id="status-OHZ061">Checking...</td></tr>
+    <tr><td>Clermont (OH)</td><td id="status-OHZ077">Checking...</td></tr>
   </table>
 </div>
 
 <div id="no-alerts-box">
   <h3>☀ All Clear</h3>
-  <p>No active alerts for your monitored counties.</p>
+  <p>No active alerts for your monitored Ohio counties.</p>
 </div>
 
 <div id="alert-list" style="display:none;">
@@ -238,6 +238,16 @@
 const ZONES = ['OHZ006','OHZ055','OHZ069','OHZ057','OHZ061','OHZ077'];
 const COUNTY_NAMES = {'OHZ006':'Ottawa','OHZ055':'Montgomery','OHZ069':'Warren','OHZ057':'Butler','OHZ061':'Hamilton','OHZ077':'Clermont'};
 const SEVERITY_COLORS = {'Extreme':'#ff1744','Severe':'#ff6d00','Moderate':'#ffd600','Minor':'#00b0ff'};
+
+// Ohio county boundary polygons to verify alerts are truly in Ohio
+const OHIO_COUNTY_BOUNDARIES = {
+  'OHZ006': [[41.7,-82.4],[41.7,-81.3],[41.4,-81.3],[41.4,-82.4],[41.7,-82.4]],
+  'OHZ055': [[39.8,-84.4],[39.8,-83.8],[39.5,-83.8],[39.5,-84.4],[39.8,-84.4]],
+  'OHZ069': [[39.4,-84.1],[39.4,-83.6],[39.1,-83.6],[39.1,-84.1],[39.4,-84.1]],
+  'OHZ057': [[39.5,-84.8],[39.5,-84.2],[39.1,-84.2],[39.1,-84.8],[39.5,-84.8]],
+  'OHZ061': [[39.2,-84.7],[39.2,-84.1],[38.9,-84.1],[38.9,-84.7],[39.2,-84.7]],
+  'OHZ077': [[39.1,-84.3],[39.1,-83.7],[38.7,-83.7],[38.7,-84.3],[39.1,-84.3]]
+};
 
 let map, layerGroup, radarLayer, satLayer;
 let radarVisible = false, satVisible = false, allAlerts = [];
@@ -292,6 +302,39 @@ function getAlertZone(alert){
   return 'Unknown';
 }
 
+// Check if alert geometry overlaps with the Ohio county boundary
+function isInOhioCounty(alert, zoneCode) {
+  const boundary = OHIO_COUNTY_BOUNDARIES[zoneCode];
+  if (!boundary) return true; // no boundary defined, include it
+
+  const coords = alert.geometry?.coordinates?.[0];
+  if (!coords || coords.length < 3) return true; // no geometry, include it
+
+  // Simple point-in-polygon check: test if any alert vertex falls in the county boundary
+  for (let i = 0; i < coords.length; i++) {
+    if (coords[i][0] === undefined) continue; // GeoJSON is [lon, lat]
+    const alertLon = coords[i][0];
+    const alertLat = coords[i][1];
+    if (pointInPolygon(alertLon, alertLat, boundary)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// Ray casting algorithm for point-in-polygon
+function pointInPolygon(x, y, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i][0], yi = polygon[i][1];
+    const xj = polygon[j][0], yj = polygon[j][1];
+    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 // Updated fetch with multiple proxy fallbacks
 async function safeFetch(url){
   // Try direct fetch first
@@ -338,7 +381,7 @@ function updateCountyStatus(){
     }
   });
 
-  // Mark counties that have alerts
+  // Mark counties that have alerts (only Ohio alerts)
   allAlerts.forEach(alert => {
     const zone = getAlertZone(alert);
     if(COUNTY_NAMES[zone]){
@@ -357,13 +400,19 @@ function fetchAlerts(){
   const statusDot=document.getElementById('status-dot');
   const statusText=document.getElementById('status-text');
   statusDot.className='dot';
-  statusText.textContent='Checking...';
+  statusText.textContent='Checking Ohio counties...';
 
   const promises=ZONES.map(zone=>
     safeFetch('https://api.weather.gov/alerts/active.json?zone='+zone)
       .then(data=>{
         if(!data||!data.features) return [];
-        return data.features;
+        // Filter to only alerts that are actually in Ohio county boundaries
+        return data.features.filter(alert => {
+          const zone = getAlertZone(alert);
+          // Only include if it's one of our monitored zones AND geometry is in Ohio
+          if (!COUNTY_NAMES[zone]) return false;
+          return isInOhioCounty(alert, zone);
+        });
       })
       .catch(err=>{
         console.warn('Zone '+zone+' failed:',err.message);
@@ -435,7 +484,7 @@ function renderAlerts(alerts){
         style:{color:severityColor,weight:2,fillColor:severityColor,fillOpacity:0.25}
       });
       const info=props.information&&props.information[0]?props.information[0]:{};
-      let popupHTML=`<strong>${event}</strong><br><span class="popup-severity" style="background:${severityColor}">${severity}</span><br><div class="popup-county">${county}</div>`;
+      let popupHTML=`<strong>${event}</strong><br><span class="popup-severity" style="background:${severityColor}">${severity}</span><br><div class="popup-county">${county}, OH</div>`;
       if(desc) popupHTML+=`<div class="popup-details">${desc.substring(0,200)}${desc.length>200?'...':''}</div>`;
       if(info.effective) popupHTML+=`<div class="popup-details">Effective: ${new Date(info.effective).toLocaleString()}</div>`;
       if(info.onset) popupHTML+=`<div class="popup-details">Onset: ${new Date(info.onset).toLocaleString()}</div>`;
@@ -451,7 +500,7 @@ function renderAlerts(alerts){
     item.innerHTML=`
       <div class="alert-type">${event} — ${severity}</div>
       <div class="alert-desc">${desc.substring(0,120)}${desc.length>120?'...':''}</div>
-      <div class="alert-county">${county}</div>
+      <div class="alert-county">${county}, OH</div>
       ${effective?'<div class="alert-effective">Effective: '+new Date(effective).toLocaleTimeString()+'</div>':''}
     `;
     item.addEventListener('click',()=>{
@@ -538,33 +587,4 @@ function fetchWeatherForStation(key){
           if(p.windDirection&&p.windDirection.value!==null){
             const dir=p.windDirection.value;
             const dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-            if(windEl) windEl.textContent+=' '+dirs[Math.round(dir/22.5)%16];
-          }
-          if(p.relativeHumidity!==null&&p.relativeHumidity!==undefined){
-            if(humEl) humEl.textContent='Humidity: '+convertHumidity(p.relativeHumidity.value)+'%';
-          }
-        });
-      });
-    });
-  });
-}
-
-function fetchCurrentConditions(){
-  fetchWeatherForStation('cvg');
-  fetchWeatherForStation('day');
-}
-
-document.getElementById('refresh-btn').addEventListener('click',()=>{
-  document.getElementById('loading').style.display='flex';
-  fetchAlerts();
-  fetchCurrentConditions();
-});
-
-initMap();
-fetchAlerts();
-fetchCurrentConditions();
-setInterval(fetchAlerts,60000);
-setInterval(fetchCurrentConditions,300000);
-</script>
-</body>
-</html>
+            if(windEl) windEl.textContent
