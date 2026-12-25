@@ -25,7 +25,6 @@
   }
   #refresh-btn:hover { background: #e94560; color: white; }
 
-  /* Weather panels — thin, stacked layout */
   #current-conditions {
     display: flex;
     gap: 0;
@@ -60,7 +59,6 @@
 
   #map { height: calc(100vh - 105px); width: 100%; }
 
-  /* Layer controls — on the map, below header on desktop */
   #layer-controls {
     position: absolute;
     top: 8px; right: 10px;
@@ -81,7 +79,33 @@
     border-color: #e94560;
   }
 
-  /* No-alerts box — below radar/sat */
+  /* County Status Table */
+  #county-status {
+    position: absolute;
+    top: 55px; right: 10px;
+    z-index: 1000;
+    background: #0f3460;
+    border: 1px solid #16213e;
+    border-radius: 6px;
+    padding: 8px 12px;
+    min-width: 190px;
+    display: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  #county-status h3 { color: #e94560; font-size: 0.75rem; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+  #county-status table { width: 100%; font-size: 0.65rem; border-collapse: collapse; }
+  #county-status table tr { border-bottom: 1px solid #16213e; }
+  #county-status table tr:last-child { border-bottom: none; }
+  #county-status table td { padding: 4px 0; }
+  #county-status table td:first-child { color: #ccc; }
+  #county-status table td:last-child { text-align: right; }
+  #county-status table .status-alert {
+    color: #ff1744; font-weight: bold;
+  }
+  #county-status table .status-clear {
+    color: #00e676; font-weight: bold;
+  }
+
   #no-alerts-box {
     position: absolute;
     top: 88px; right: 10px;
@@ -97,39 +121,6 @@
   }
   #no-alerts-box h3 { color: #00e676; font-size: 0.8rem; margin-bottom: 3px; }
   #no-alerts-box p { color: #aaa; font-size: 0.65rem; line-height: 1.3; }
-
-  #county-alert-status {
-    position: absolute;
-    top: 55px; right: 10px;
-    z-index: 1000;
-    background: #0f3460;
-    border: 1px solid #16213e;
-    border-radius: 6px;
-    padding: 8px 12px;
-    min-width: 200px;
-    display: none;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-  }
-  #county-alert-status h3 { color: #e94560; font-size: 0.75rem; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
-  #county-table { width: 100%; font-size: 0.65rem; }
-  #county-table .county-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 4px 0;
-    border-bottom: 1px solid #16213e;
-  }
-  #county-table .county-row:last-child { border-bottom: none; }
-  #county-table .county-name { color: #ccc; }
-  #county-table .county-badge {
-    padding: 2px 8px;
-    border-radius: 3px;
-    font-weight: bold;
-    font-size: 0.6rem;
-    color: white;
-  }
-  #county-table .county-badge.alert { background: #ff1744; }
-  #county-table .county-badge.clear { background: #00e676; }
 
   #alert-list { max-height: 160px; overflow-y: auto; padding: 8px 14px; background: #16213e; border-top: 2px solid #0f3460; }
   #alert-list h3 { font-size: 0.75rem; color: #e94560; margin-bottom: 5px; }
@@ -165,8 +156,8 @@
     .weather-panel .temp { font-size: 0.95rem; min-width: 35px; }
     .weather-panel .info { font-size: 0.55rem; }
     #map { height: calc(100vh - 90px); }
+    #county-status { top: 42px; right: 5px; min-width: 160px; padding: 6px 10px; }
     #no-alerts-box { top: 72px; right: 5px; max-width: 160px; padding: 6px 10px; }
-    #county-alert-status { top: 42px; right: 5px; min-width: 170px; padding: 6px 10px; }
     #layer-controls { top: 4px; right: 5px; gap: 4px; }
     .layer-btn { padding: 5px 10px; font-size: 0.65rem; }
     #alert-list { max-height: 120px; }
@@ -191,7 +182,6 @@
     </div>
   </div>
 
-  <!-- Current Conditions — CVG and DAY -->
   <div id="current-conditions">
     <div class="weather-panel" id="panel-cvg">
       <div class="location">Cincy (KCVG)</div>
@@ -222,9 +212,16 @@
 </div>
 
 <!-- NEW: County Status Table -->
-<div id="county-alert-status">
+<div id="county-status">
   <h3>County Status</h3>
-  <div id="county-table"></div>
+  <table>
+    <tr><td>Ottawa</td><td id="status-OHZ006">Checking...</td></tr>
+    <tr><td>Montgomery</td><td id="status-OHZ055">Checking...</td></tr>
+    <tr><td>Warren</td><td id="status-OHZ069">Checking...</td></tr>
+    <tr><td>Butler</td><td id="status-OHZ057">Checking...</td></tr>
+    <tr><td>Hamilton</td><td id="status-OHZ061">Checking...</td></tr>
+    <tr><td>Clermont</td><td id="status-OHZ077">Checking...</td></tr>
+  </table>
 </div>
 
 <div id="no-alerts-box">
@@ -238,443 +235,336 @@
 </div>
 
 <script>
-const ZONES = [
-  'OHZ006', 'OHZ055', 'OHZ069', 'OHZ057', 'OHZ061', 'OHZ077'
-];
+const ZONES = ['OHZ006','OHZ055','OHZ069','OHZ057','OHZ061','OHZ077'];
+const COUNTY_NAMES = {'OHZ006':'Ottawa','OHZ055':'Montgomery','OHZ069':'Warren','OHZ057':'Butler','OHZ061':'Hamilton','OHZ077':'Clermont'};
+const SEVERITY_COLORS = {'Extreme':'#ff1744','Severe':'#ff6d00','Moderate':'#ffd600','Minor':'#00b0ff'};
 
-const COUNTY_NAMES = {
-  'OHZ006': 'Ottawa',
-  'OHZ055': 'Montgomery',
-  'OHZ069': 'Warren',
-  'OHZ057': 'Butler',
-  'OHZ061': 'Hamilton',
-  'OHZ077': 'Clermont'
-};
-
-const SEVERITY_COLORS = {
-  'Extreme': '#ff1744',
-  'Severe': '#ff6d00',
-  'Moderate': '#ffd600',
-  'Minor': '#00b0ff'
-};
-
-let map;
-let layerGroup;
-let radarLayer;
-let satLayer;
-let radarVisible = false;
-let satVisible = false;
-let allAlerts = [];
+let map, layerGroup, radarLayer, satLayer;
+let radarVisible = false, satVisible = false, allAlerts = [];
 
 const WEATHER_STATIONS = {
-  cvg: { lat: 39.0436, lon: -84.6601, name: 'KCVG' },
-  day: { lat: 39.9023, lon: -84.2194, name: 'KDAY' }
+  cvg: {lat:39.0436, lon:-84.6601, name:'KCVG'},
+  day: {lat:39.9023, lon:-84.2194, name:'KDAY'}
 };
 
 function initMap() {
-  map = L.map('map', { zoomControl: true, attributionControl: true });
-
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-    maxZoom: 19
-  }).addTo(map);
-
+  map = L.map('map', {zoomControl:true, attributionControl:true});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19}).addTo(map);
   layerGroup = L.layerGroup().addTo(map);
 
-  // === NEXRAD RADAR — original working URL (IEM Mercator tiles) ===
-  radarLayer = L.tileLayer(
-    'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png',
-    {
-      opacity: 0.55,
-      zIndex: 500,
-      attribution: 'Radar: <a href="https://mesonet.agron.iastate.edu/">IEM</a>'
-    }
-  );
+  radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png',{opacity:0.55,zIndex:500,attribution:'Radar: <a href="https://mesonet.agron.iastate.edu/">IEM</a>'});
+  satLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png',{opacity:0.6,zIndex:499,attribution:'Satellite: <a href="https://mesonet.agron.iastate.edu/">IEM</a>'});
+  map.setView([39.55,-83.8],8);
 
-  // === Satellite — original working URL (IEM GOES visible) ===
-  satLayer = L.tileLayer(
-    'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/goes-conus-vis/{z}/{x}/{y}.png',
-    {
-      opacity: 0.6,
-      zIndex: 499,
-      attribution: 'Satellite: <a href="https://mesonet.agron.iastate.edu/">IEM</a>'
-    }
-  );
-
-  map.setView([39.55, -83.8], 8);
-
-  // === RADAR TOGGLE ===
-  const radarBtn = document.getElementById('radar-toggle');
-  radarBtn.addEventListener('click', function() {
-    radarVisible = !radarVisible;
-    if (radarVisible) {
-      map.addLayer(radarLayer);
-    } else {
-      map.removeLayer(radarLayer);
-    }
-    radarBtn.classList.toggle('active', radarVisible);
-    radarBtn.textContent = radarVisible ? '📡 Radar ON' : '📡 Radar';
+  document.getElementById('radar-toggle').addEventListener('click',function(){
+    radarVisible=!radarVisible;
+    if(radarVisible) map.addLayer(radarLayer); else map.removeLayer(radarLayer);
+    this.classList.toggle('active',radarVisible);
+    this.textContent=radarVisible?'📡 Radar ON':'📡 Radar';
   });
-
-  // === SATELLITE TOGGLE ===
-  const satBtn = document.getElementById('sat-toggle');
-  satBtn.addEventListener('click', function() {
-    satVisible = !satVisible;
-    if (satVisible) {
-      map.addLayer(satLayer);
-    } else {
-      map.removeLayer(satLayer);
-    }
-    satBtn.classList.toggle('active', satVisible);
-    satBtn.textContent = satVisible ? '🛰️ Satellite ON' : '🛰️ Satellite';
+  document.getElementById('sat-toggle').addEventListener('click',function(){
+    satVisible=!satVisible;
+    if(satVisible) map.addLayer(satLayer); else map.removeLayer(satLayer);
+    this.classList.toggle('active',satVisible);
+    this.textContent=satVisible?'🛰️ Satellite ON':'🛰️ Satellite';
   });
 }
 
-function getSeverityColor(alert) {
-  const sev = (alert.properties.severity || '').toLowerCase();
-  if (sev.includes('extreme')) return SEVERITY_COLORS['Extreme'];
-  if (sev.includes('severe')) return SEVERITY_COLORS['Severe'];
-  if (sev.includes('moderate')) return SEVERITY_COLORS['Moderate'];
-  if (sev.includes('minor')) return SEVERITY_COLORS['Minor'];
+function getSeverityColor(alert){
+  const sev=(alert.properties.severity||'').toLowerCase();
+  if(sev.includes('extreme')) return SEVERITY_COLORS['Extreme'];
+  if(sev.includes('severe')) return SEVERITY_COLORS['Severe'];
+  if(sev.includes('moderate')) return SEVERITY_COLORS['Moderate'];
+  if(sev.includes('minor')) return SEVERITY_COLORS['Minor'];
   return '#555';
 }
 
-function getAlertZone(alert) {
-  const props = alert.properties;
-  if (props.geocode && props.geocode.ZONE) return props.geocode.ZONE;
-  if (props.geocode && props.geocode.CWA) return props.geocode.CWA;
-  if (props.parameters && props.parameters.ZONECODE) {
-    const zcodes = props.parameters.ZONECODE;
-    if (Array.isArray(zcodes) && zcodes[0]) return zcodes[0];
-    if (typeof zcodes === 'string') return zcodes;
+function getAlertZone(alert){
+  const p=alert.properties;
+  if(p.geocode&&p.geocode.ZONE) return p.geocode.ZONE;
+  if(p.geocode&&p.geocode.CWA) return p.geocode.CWA;
+  if(p.parameters&&p.parameters.ZONECODE){
+    const z=p.parameters.ZONECODE;
+    if(Array.isArray(z)&&z[0]) return z[0];
+    if(typeof z==='string') return z;
   }
-  if (props.affects && Array.isArray(props.affects) && props.affects[0]) return props.affects[0];
+  if(p.affects&&Array.isArray(p.affects)&&p.affects[0]) return p.affects[0];
   return 'Unknown';
 }
 
-// === NEW: Build a map of which zones have active alerts ===
-function buildCountyAlertMap() {
-  const map = {};
-  ZONES.forEach(zone => { map[zone] = false; });
-  allAlerts.forEach(alert => {
-    const zone = getAlertZone(alert);
-    if (map.hasOwnProperty(zone)) {
-      map[zone] = true;
-    }
-  });
-  return map;
-}
-
-// === NEW: Render the county status table ===
-function renderCountyTable() {
-  const countyMap = buildCountyAlertMap();
-  const container = document.getElementById('county-table');
-  container.innerHTML = '';
-
-  ZONES.forEach(zone => {
-    const name = COUNTY_NAMES[zone] || zone;
-    const hasAlert = countyMap[zone];
-    const row = document.createElement('div');
-    row.className = 'county-row';
-    row.innerHTML = `
-      <span class="county-name">${name}</span>
-      <span class="county-badge ${hasAlert ? 'alert' : 'clear'}">${hasAlert ? 'ALERT' : 'CLEAR'}</span>
-    `;
-    container.appendChild(row);
-  });
-
-  document.getElementById('county-alert-status').style.display = 'block';
-}
-
-async function safeFetch(url, useProxy = false) {
-  if (!useProxy) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: { 'Accept': 'application/geo+json, application/json' }
-      });
-      clearTimeout(timeout);
-      if (res.ok) return await res.json();
-    } catch(e) {
-      console.log('Direct fetch failed, trying proxy:', e.message);
-    }
+// Updated fetch with multiple proxy fallbacks
+async function safeFetch(url){
+  // Try direct fetch first
+  try {
+    const controller=new AbortController();
+    const t=setTimeout(()=>controller.abort(),6000);
+    const res=await fetch(url,{signal:controller.signal});
+    clearTimeout(t);
+    if(res.ok) return await res.json();
+  } catch(e){
+    console.log('Direct failed, trying proxies...');
   }
 
-  const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    const res = await fetch(proxyUrl, { signal: controller.signal });
-    clearTimeout(timeout);
-    if (res.ok) {
-      const text = await res.text();
-      return JSON.parse(text);
+  // Try multiple proxies
+  const proxies=[
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(url),
+    'https://corsproxy.io/?'+encodeURIComponent(url)
+  ];
+
+  for(const proxyUrl of proxies){
+    try {
+      const controller=new AbortController();
+      const t=setTimeout(()=>controller.abort(),8000);
+      const res=await fetch(proxyUrl,{signal:controller.signal});
+      clearTimeout(t);
+      if(res.ok) {
+        const text=await res.text();
+        return JSON.parse(text);
+      }
+    } catch(e){
+      console.log('Proxy failed:', proxyUrl.split('/').slice(-1)[0]);
     }
-  } catch(e) {
-    console.log('Proxy fetch failed:', e.message);
   }
   return null;
 }
 
-function fetchAlerts() {
-  const statusDot = document.getElementById('status-dot');
-  const statusText = document.getElementById('status-text');
-  statusDot.className = 'dot';
-  statusText.textContent = 'Checking...';
+function updateCountyStatus(){
+  // Reset all counties to CLEAR
+  ZONES.forEach(zone => {
+    const el = document.getElementById('status-'+zone);
+    if(el){
+      el.textContent = 'Clear';
+      el.className = 'status-clear';
+    }
+  });
 
-  const promises = ZONES.map(zone =>
-    safeFetch('https://api.weather.gov/alerts/active.json?zone=' + zone)
-      .then(data => {
-        if (!data || !data.features) return [];
+  // Mark counties that have alerts
+  allAlerts.forEach(alert => {
+    const zone = getAlertZone(alert);
+    if(COUNTY_NAMES[zone]){
+      const el = document.getElementById('status-'+zone);
+      if(el){
+        el.textContent = 'Alert';
+        el.className = 'status-alert';
+      }
+    }
+  });
+
+  document.getElementById('county-status').style.display = 'block';
+}
+
+function fetchAlerts(){
+  const statusDot=document.getElementById('status-dot');
+  const statusText=document.getElementById('status-text');
+  statusDot.className='dot';
+  statusText.textContent='Checking...';
+
+  const promises=ZONES.map(zone=>
+    safeFetch('https://api.weather.gov/alerts/active.json?zone='+zone)
+      .then(data=>{
+        if(!data||!data.features) return [];
         return data.features;
       })
-      .catch(err => {
-        console.warn('Zone ' + zone + ' failed:', err.message);
+      .catch(err=>{
+        console.warn('Zone '+zone+' failed:',err.message);
         return [];
       })
   );
 
-  Promise.all(promises).then(results => {
-    allAlerts = results.flat().filter(Boolean);
+  Promise.all(promises).then(results=>{
+    allAlerts=results.flat().filter(Boolean);
 
-    // === NEW: Update county status table every fetch ===
-    renderCountyTable();
+    // Update county status table
+    updateCountyStatus();
 
-    if (allAlerts.length === 0) {
-      document.getElementById('loading').style.display = 'none';
-      document.getElementById('no-alerts-box').style.display = 'block';
-      document.getElementById('alert-count').textContent = '';
-      statusDot.className = 'dot live';
-      statusText.textContent = 'All Clear';
-      document.getElementById('alert-list').style.display = 'none';
+    if(allAlerts.length===0){
+      document.getElementById('loading').style.display='none';
+      document.getElementById('no-alerts-box').style.display='block';
+      document.getElementById('alert-count').textContent='';
+      statusDot.className='dot live';
+      statusText.textContent='All Clear';
+      document.getElementById('alert-list').style.display='none';
       return;
     }
 
-    document.getElementById('no-alerts-box').style.display = 'none';
+    document.getElementById('no-alerts-box').style.display='none';
     renderAlerts(allAlerts);
-    statusDot.className = 'dot live';
-    statusText.textContent = 'Live';
-    document.getElementById('last-update').textContent = 'Updated: ' + new Date().toLocaleTimeString();
-    document.getElementById('alert-count').textContent = allAlerts.length + ' Active';
-  }).catch(err => {
-    console.error('Fetch error:', err);
-    statusDot.className = 'dot error';
-    statusText.textContent = 'Error';
-    document.getElementById('loading').querySelector('.spinner').parentElement.innerHTML =
-      '<p style="color:#e94560; text-align:center; max-width:300px;">Failed to load alerts.<br><small>Check connection or try refreshing.</small></p>';
+    statusDot.className='dot live';
+    statusText.textContent='Live';
+    document.getElementById('last-update').textContent='Updated: '+new Date().toLocaleTimeString();
+    document.getElementById('alert-count').textContent=allAlerts.length+' Active';
+  }).catch(err=>{
+    console.error('Fetch error:',err);
+    statusDot.className='dot error';
+    statusText.textContent='Error — click Refresh';
+    document.getElementById('loading').style.display='none';
   });
 }
 
-function renderAlerts(alerts) {
+function renderAlerts(alerts){
   layerGroup.clearLayers();
-  const alertItemsDiv = document.getElementById('alert-items');
-  alertItemsDiv.innerHTML = '';
+  const alertItemsDiv=document.getElementById('alert-items');
+  alertItemsDiv.innerHTML='';
 
-  alerts.forEach((alert) => {
-    const props = alert.properties;
-    const zone = getAlertZone(alert);
-    const county = COUNTY_NAMES[zone] || zone;
-    const severity = props.severity || 'Unknown';
-    const event = props.event || 'Alert';
-    const desc = props.description || '';
-    const severityColor = getSeverityColor(alert);
+  alerts.forEach((alert)=>{
+    const props=alert.properties;
+    const zone=getAlertZone(alert);
+    const county=COUNTY_NAMES[zone]||zone;
+    const severity=props.severity||'Unknown';
+    const event=props.event||'Alert';
+    const desc=props.description||'';
+    const severityColor=getSeverityColor(alert);
 
-    const sevClass = (() => {
-      const s = severity.toLowerCase();
-      if (s.includes('extreme')) return 'severity-extreme';
-      if (s.includes('severe')) return 'severity-severe';
-      if (s.includes('moderate')) return 'severity-moderate';
-      if (s.includes('minor')) return 'severity-minor';
+    const sevClass=(()=>{
+      const s=severity.toLowerCase();
+      if(s.includes('extreme')) return 'severity-extreme';
+      if(s.includes('severe')) return 'severity-severe';
+      if(s.includes('moderate')) return 'severity-moderate';
+      if(s.includes('minor')) return 'severity-minor';
       return '';
     })();
 
-    const typeClass = (() => {
-      const e = event.toLowerCase();
-      if (e.includes('watch')) return 'type-watch';
+    const typeClass=(()=>{
+      const e=event.toLowerCase();
+      if(e.includes('watch')) return 'type-watch';
       return '';
     })();
 
-    if (alert.geometry) {
-      const polygon = L.geoJSON(alert.geometry, {
-        style: {
-          color: severityColor,
-          weight: 2,
-          fillColor: severityColor,
-          fillOpacity: 0.25
-        }
+    if(alert.geometry){
+      const polygon=L.geoJSON(alert.geometry,{
+        style:{color:severityColor,weight:2,fillColor:severityColor,fillOpacity:0.25}
       });
-
-      const info = props.information && props.information[0] ? props.information[0] : {};
-      let popupHTML = `
-        <strong>${event}</strong><br>
-        <span class="popup-severity" style="background:${severityColor}">${severity}</span><br>
-        <div class="popup-county">${county}</div>
-      `;
-      if (desc) popupHTML += `<div class="popup-details">${desc.substring(0, 200)}${desc.length > 200 ? '...' : ''}</div>`;
-      if (info.effective) popupHTML += `<div class="popup-details">Effective: ${new Date(info.effective).toLocaleString()}</div>`;
-      if (info.onset) popupHTML += `<div class="popup-details">Onset: ${new Date(info.onset).toLocaleString()}</div>`;
-      if (info.expires) popupHTML += `<div class="popup-details">Expires: ${new Date(info.expires).toLocaleString()}</div>`;
-      popupHTML += `<div style="margin-top:5px;"><a href="${props.url || '#'}" target="_blank" style="color:#e94560;">View Details →</a></div>`;
-
+      const info=props.information&&props.information[0]?props.information[0]:{};
+      let popupHTML=`<strong>${event}</strong><br><span class="popup-severity" style="background:${severityColor}">${severity}</span><br><div class="popup-county">${county}</div>`;
+      if(desc) popupHTML+=`<div class="popup-details">${desc.substring(0,200)}${desc.length>200?'...':''}</div>`;
+      if(info.effective) popupHTML+=`<div class="popup-details">Effective: ${new Date(info.effective).toLocaleString()}</div>`;
+      if(info.onset) popupHTML+=`<div class="popup-details">Onset: ${new Date(info.onset).toLocaleString()}</div>`;
+      if(info.expires) popupHTML+=`<div class="popup-details">Expires: ${new Date(info.expires).toLocaleString()}</div>`;
+      popupHTML+=`<div style="margin-top:5px;"><a href="${props.url||'#'}" target="_blank" style="color:#e94560;">View Details →</a></div>`;
       polygon.bindPopup(popupHTML);
       layerGroup.addLayer(polygon);
     }
 
-    const item = document.createElement('div');
-    item.className = `alert-item ${sevClass} ${typeClass}`;
-    const effective = props.information && props.information[0] ? props.information[0].effective : null;
-    item.innerHTML = `
+    const item=document.createElement('div');
+    item.className=`alert-item ${sevClass} ${typeClass}`;
+    const effective=props.information&&props.information[0]?props.information[0].effective:null;
+    item.innerHTML=`
       <div class="alert-type">${event} — ${severity}</div>
-      <div class="alert-desc">${desc.substring(0, 120)}${desc.length > 120 ? '...' : ''}</div>
+      <div class="alert-desc">${desc.substring(0,120)}${desc.length>120?'...':''}</div>
       <div class="alert-county">${county}</div>
-      ${effective ? '<div class="alert-effective">Effective: ' + new Date(effective).toLocaleTimeString() + '</div>' : ''}
+      ${effective?'<div class="alert-effective">Effective: '+new Date(effective).toLocaleTimeString()+'</div>':''}
     `;
-    item.addEventListener('click', () => {
-      if (alert.geometry) {
-        map.fitBounds(L.geoJSON(alert.geometry).getBounds(), { padding: [50, 50] });
-      }
+    item.addEventListener('click',()=>{
+      if(alert.geometry) map.fitBounds(L.geoJSON(alert.geometry).getBounds(),{padding:[50,50]});
     });
     alertItemsDiv.appendChild(item);
   });
 
-  document.getElementById('alert-list').style.display = 'block';
+  document.getElementById('alert-list').style.display='block';
 
-  if (alerts.length > 0) {
-    const features = alerts.filter(a => a.geometry).map(a => a.geometry);
-    if (features.length > 0) {
-      try {
-        const bounds = L.geoJSON({ type: 'FeatureCollection', features }).getBounds();
-        if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40] });
-      } catch(e) {}
+  if(alerts.length>0){
+    const features=alerts.filter(a=>a.geometry).map(a=>a.geometry);
+    if(features.length>0){
+      try{
+        const bounds=L.geoJSON({type:'FeatureCollection',features}).getBounds();
+        if(bounds.isValid()) map.fitBounds(bounds,{padding:[40,40]});
+      }catch(e){}
     }
   }
 
-  document.getElementById('loading').style.display = 'none';
+  document.getElementById('loading').style.display='none';
 }
 
-// === WEATHER: Unit conversions ===
-// NWS API uses single-letter unit codes: "F", "C", "K"
-function convertTempF(value, units) {
-  if (value === null || value === undefined) return null;
-  if (units === 'F') return Math.round(value);
-  if (units === 'C') return Math.round((value * 9 / 5) + 32);
-  if (units === 'K') return Math.round(((value - 273.15) * 9 / 5) + 32);
-  // Unknown unit — assume Celsius (NWS sometimes returns "degC")
-  // Try to detect by value: if value > 50, likely Fahrenheit
-  if (value > 50) return Math.round(value);
-  return Math.round((value * 9 / 5) + 32);
+function convertTempF(value,units){
+  if(value===null||value===undefined) return null;
+  if(units==='F') return Math.round(value);
+  if(units==='C') return Math.round((value*9/5)+32);
+  if(units==='K') return Math.round(((value-273.15)*9/5)+32);
+  if(value>50) return Math.round(value);
+  return Math.round((value*9/5)+32);
 }
 
-function convertWindMph(value, units) {
-  if (value === null || value === undefined) return null;
-  if (units === 'mph' || units === 'mi/h') return Math.round(value);
-  if (units === 'km/h' || units === 'kilometer/hour') return Math.round(value * 0.621371);
-  if (units === 'm/s' || units === 'meter/second') return Math.round(value * 2.23694);
-  if (units === 'kt' || units === 'knot' || units === 'kn') return Math.round(value * 1.15078);
+function convertWindMph(value,units){
+  if(value===null||value===undefined) return null;
+  if(units==='mph'||units==='mi/h') return Math.round(value);
+  if(units==='km/h'||units==='kilometer/hour') return Math.round(value*0.621371);
+  if(units==='m/s'||units==='meter/second') return Math.round(value*2.23694);
+  if(units==='kt'||units==='knot'||units==='kn') return Math.round(value*1.15078);
   return Math.round(value);
 }
 
-function convertHumidity(value) {
-  if (value === null || value === undefined) return null;
+function convertHumidity(value){
+  if(value===null||value===undefined) return null;
   return Math.round(value);
 }
 
-// === WEATHER FETCHING ===
-function fetchWeatherForStation(key) {
-  const station = WEATHER_STATIONS[key];
-  const tempEl = document.getElementById(key + '-temp');
-  const condEl = document.getElementById(key + '-conditions');
-  const windEl = document.getElementById(key + '-wind');
-  const humEl = document.getElementById(key + '-humidity');
+function fetchWeatherForStation(key){
+  const station=WEATHER_STATIONS[key];
+  const tempEl=document.getElementById(key+'-temp');
+  const condEl=document.getElementById(key+'-conditions');
+  const windEl=document.getElementById(key+'-wind');
+  const humEl=document.getElementById(key+'-humidity');
 
-  if (condEl) {
-    condEl.textContent = 'Loading...';
-    condEl.classList.add('loading-text');
-  }
+  if(condEl){condEl.textContent='Loading...';condEl.classList.add('loading-text');}
 
-  const forecastPoint = 'https://api.weather.gov/points/' + station.lat + ',' + station.lon;
+  safeFetch('https://api.weather.gov/points/'+station.lat+','+station.lon).then(pointData=>{
+    if(!pointData||!pointData.properties){if(condEl){condEl.textContent='Unavailable';condEl.classList.remove('loading-text');}return;}
+    const forecastUrl=pointData.properties.forecastHourly;
+    if(!forecastUrl) return;
 
-  safeFetch(forecastPoint).then(pointData => {
-    if (!pointData || !pointData.properties) {
-      if (condEl) { condEl.textContent = 'Unavailable'; condEl.classList.remove('loading-text'); }
-      return;
-    }
-
-    // Log the temperatureUnit from the points response for debugging
-    console.log('[' + station.name + '] temperatureUnit:', pointData.properties.temperatureUnit);
-
-    const forecastUrl = pointData.properties.forecastHourly;
-    if (!forecastUrl) return;
-
-    safeFetch(forecastUrl).then(forecastData => {
-      if (!forecastData || !forecastData.properties || !forecastData.properties.periods) {
-        if (condEl) { condEl.textContent = 'Unavailable'; condEl.classList.remove('loading-text'); }
-        return;
+    safeFetch(forecastUrl).then(forecastData=>{
+      if(!forecastData||!forecastData.properties||!forecastData.properties.periods){if(condEl){condEl.textContent='Unavailable';condEl.classList.remove('loading-text');}return;}
+      if(forecastData.properties.periods.length>0){
+        const current=forecastData.properties.periods[0];
+        if(tempEl) tempEl.textContent=convertTempF(current.temperature,current.temperatureUnit)+'°F';
+        if(condEl){condEl.textContent=current.shortForecast||'';condEl.classList.remove('loading-text');}
       }
 
-      const periods = forecastData.properties.periods;
-      if (periods.length > 0) {
-        const current = periods[0];
-        console.log('[' + station.name + '] Forecast temp:', current.temperature, 'unit:', current.temperatureUnit);
-        if (tempEl) {
-          tempEl.textContent = convertTempF(current.temperature, current.temperatureUnit) + '°F';
-        }
-        if (condEl) {
-          condEl.textContent = current.shortForecast || '';
-          condEl.classList.remove('loading-text');
-        }
-      }
+      const obsUrl=pointData.properties.observationStations;
+      if(!obsUrl) return;
 
-      // Observations for wind & humidity
-      const obsUrl = pointData.properties.observationStations;
-      if (!obsUrl) return;
-
-      safeFetch(obsUrl).then(obsData => {
-        if (!obsData || !obsData.features || obsData.features.length === 0) return;
-
-        const nearestStation = obsData.features[0].id;
-        const latestObs = nearestStation + '/observations/latest';
-
-        safeFetch(latestObs).then(obs => {
-          if (!obs || !obs.properties) return;
-
-          const p = obs.properties;
-
-          // Temperature from observation (overrides forecast)
-          if (p.temperature && p.temperature.value !== null) {
-            console.log('[' + station.name + '] Obs temp:', p.temperature.value, 'unit:', p.temperature.units);
-            if (tempEl) {
-              tempEl.textContent = convertTempF(p.temperature.value, p.temperature.units) + '°F';
-            }
+      safeFetch(obsUrl).then(obsData=>{
+        if(!obsData||!obsData.features||obsData.features.length===0) return;
+        safeFetch(obsData.features[0].id+'/observations/latest').then(obs=>{
+          if(!obs||!obs.properties) return;
+          const p=obs.properties;
+          if(p.temperature&&p.temperature.value!==null){
+            if(tempEl) tempEl.textContent=convertTempF(p.temperature.value,p.temperature.units)+'°F';
           }
-
-          // Wind speed — convert to MPH
-          if (p.windSpeed && p.windSpeed.value !== null) {
-            const mph = convertWindMph(p.windSpeed.value, p.windSpeed.units);
-            console.log('[' + station.name + '] Wind:', p.windSpeed.value, p.windSpeed.units, '=>', mph, 'mph');
-            if (windEl) {
-              windEl.textContent = 'Wind: ' + mph + ' mph';
-            }
+          if(p.windSpeed&&p.windSpeed.value!==null){
+            const mph=convertWindMph(p.windSpeed.value,p.windSpeed.units);
+            if(windEl) windEl.textContent='Wind: '+mph+' mph';
           }
-
-          // Wind direction
-          if (p.windDirection && p.windDirection.value !== null) {
-            const dir = p.windDirection.value;
-            const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-            const idx = Math.round(dir / 22.5) % 16;
-            if (windEl) windEl.textContent += ' ' + dirs[idx];
+          if(p.windDirection&&p.windDirection.value!==null){
+            const dir=p.windDirection.value;
+            const dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+            if(windEl) windEl.textContent+=' '+dirs[Math.round(dir/22.5)%16];
           }
-
-          // Humidity
-          if (p.relativeHumidity !== null && p.relativeHumidity !== undefined) {
-            const hum = convertHumidity(p.relativeHumidity.value);
-            if (humEl) humEl.textContent = 'Humidity: ' + hum + '%';
+          if(p.relativeHumidity!==null&&p.relativeHumidity!==undefined){
+            if(humEl) humEl.textContent='Humidity: '+convertHumidity(p.relativeHumidity.value)+'%';
           }
-        }).catch(err => {
-          console.warn('Failed to get latest obs for ' + key + ':', err.message);
         });
-      }).catch(err => {
-        console.warn('Failed to get obs stations for ' + key + ':', err.message);
       });
+    });
+  });
+}
+
+function fetchCurrentConditions(){
+  fetchWeatherForStation('cvg');
+  fetchWeatherForStation('day');
+}
+
+document.getElementById('refresh-btn').addEventListener('click',()=>{
+  document.getElementById('loading').style.display='flex';
+  fetchAlerts();
+  fetchCurrentConditions();
+});
+
+initMap();
+fetchAlerts();
+fetchCurrentConditions();
+setInterval(fetchAlerts,60000);
+setInterval(fetchCurrentConditions,300000);
+</script>
+</body>
+</html>
